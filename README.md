@@ -1,5 +1,7 @@
 # RapidCase
 
+**Live site: https://rapidcase.github.io/**
+
 Design 3D-printable electronics enclosures in your browser. Set the size, pick a lid, add ports, vents, standoffs and labels, and download STL files that are ready to slice. Everything runs locally: there is no server and no account.
 
 ## Features
