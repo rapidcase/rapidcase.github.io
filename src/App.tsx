@@ -104,6 +104,7 @@ export default function App() {
           <MarksSection />
           <ExtrasSection />
           <footer className="panel-footer">Designs are saved in this browser automatically. Use Export config to keep a copy.</footer>
+          <div className="panel-version" title="RapidCase version">v{__APP_VERSION__}</div>
         </aside>
         <section className="viewer" aria-label="3D preview">
           <Viewer
@@ -114,6 +115,8 @@ export default function App() {
             resetToken={resetToken}
             height={geo.dims?.H ?? 30}
             measuring={measuring}
+            showFaces={prefs.showFaces}
+            boxSize={geo.dims ? { L: geo.dims.L, W: geo.dims.W, H: geo.dims.H } : null}
             snap={prefs.snap}
             clearToken={clearToken}
             onMeasure={setM}
@@ -203,9 +206,14 @@ export default function App() {
             </div>
           )}
           </div>
-          <button type="button" className="tool-button reset-view" onClick={() => setResetToken((t) => t + 1)} title="Fit the model in view">
-            ⟲ Reset view
-          </button>
+          <div className="view-corner">
+            <label className="chip" title="Label the faces: front, back, left, right, top and bottom">
+              <input type="checkbox" checked={prefs.showFaces} onChange={(e) => setPrefs({ showFaces: e.target.checked })} /> Face Labels
+            </label>
+            <button type="button" className="tool-button" onClick={() => setResetToken((t) => t + 1)} title="Fit the model in view">
+              ⟲ Reset view
+            </button>
+          </div>
           <div className="viewer-status">
             {geo.busy && <span className="busy">Updating…</span>}
             {!geo.busy && !geo.error && geo.ms > 0 && <span className="ok">Built in {Math.round(geo.ms)} ms</span>}

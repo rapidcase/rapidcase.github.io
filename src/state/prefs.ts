@@ -15,6 +15,7 @@ export interface Prefs {
   showLid: boolean;
   showExtras: boolean;
   showBoard: boolean;
+  showFaces: boolean;
   layout: Layout;
   snap: Snap;
 }
@@ -33,6 +34,7 @@ const DEFAULTS: Prefs = {
   showLid: true,
   showExtras: true,
   showBoard: true,
+  showFaces: false,
   layout: 'assembled',
   snap: 'vertex',
 };

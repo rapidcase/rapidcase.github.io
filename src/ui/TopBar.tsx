@@ -95,7 +95,13 @@ export function TopBar({ parts, blocked }: Props) {
       </div>
       <div className="toolbar">
         <a className="kofi-button" href={KOFI_URL} target="_blank" rel="noopener noreferrer" title="Support RapidCase on Ko-fi">
-          <span aria-hidden>☕</span>
+          <svg className="kofi-cup" viewBox="0 0 24 24" width="18" height="18" aria-hidden>
+            <path d="M8 2.5c-.6.8-.6 1.6 0 2.4M11 2c-.6.8-.6 1.7 0 2.5M14 2.5c-.6.8-.6 1.6 0 2.4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+            <path d="M4 7h14v6.5a5.5 5.5 0 0 1-5.5 5.5h-3A5.5 5.5 0 0 1 4 13.5V7Z" fill="currentColor" />
+            <path d="M18 9h1.2a2.8 2.8 0 0 1 0 5.6H17.6" fill="none" stroke="currentColor" strokeWidth="2" />
+            <path d="M11 15.6s-3-1.8-3-3.6a1.5 1.5 0 0 1 3-.4 1.5 1.5 0 0 1 3 .4c0 1.8-3 3.6-3 3.6Z" fill="#ff5e5b" />
+            <rect x="3" y="20.5" width="16" height="1.8" rx=".9" fill="currentColor" />
+          </svg>
           <span className="label">Support</span>
         </a>
         <div className="segmented small" role="radiogroup" aria-label="Units">
@@ -127,7 +133,7 @@ export function TopBar({ parts, blocked }: Props) {
           <span className="icon-only">＋</span>
         </button>
         <button type="button" onClick={() => fileRef.current?.click()} title="Open a saved design (.json)">
-          <span className="label">Import</span>
+          <span className="label">Import config</span>
           <span className="icon-only">⤒</span>
         </button>
         <input

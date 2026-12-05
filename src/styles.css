@@ -185,16 +185,34 @@ button.primary:hover:not(:disabled) {
   min-height: 0;
 }
 .panel {
+  display: flex;
+  flex-direction: column;
   width: 370px;
   min-width: 300px;
   background: var(--panel);
   border-right: 1px solid var(--border);
   overflow-y: auto;
 }
+/* Sections keep their height; the panel scrolls instead. */
+.panel > * {
+  flex-shrink: 0;
+}
 .panel-footer {
-  padding: 14px 16px 24px;
+  padding: 14px 16px 8px;
   font-size: 12px;
   color: var(--muted);
+}
+/* Version: pinned to the lower right of the settings panel. */
+.panel-version {
+  position: sticky;
+  bottom: 0;
+  margin-top: auto;
+  padding: 4px 12px 6px;
+  text-align: right;
+  font-size: 11.5px;
+  color: var(--muted);
+  background: linear-gradient(to bottom, transparent, var(--panel) 40%);
+  pointer-events: none;
 }
 .viewer {
   flex: 1;
@@ -513,7 +531,7 @@ h4.sub {
   position: absolute;
   top: 10px;
   left: 10px;
-  right: 130px;
+  right: 260px;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -634,10 +652,14 @@ h4.sub {
   width: 112px;
   text-align: center;
 }
-.reset-view {
+/* Top-right corner: face labels toggle and Reset view, gimbal below. */
+.view-corner {
   position: absolute;
   top: 10px;
   right: 10px;
+  display: flex;
+  gap: 6px;
+  align-items: center;
 }
 .gimbal {
   position: absolute;

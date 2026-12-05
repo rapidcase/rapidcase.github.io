@@ -26,6 +26,10 @@ export interface ViewerProps {
   /** Total height of the box, used for the exploded offset. */
   height: number;
   measuring: boolean;
+  /** Show Front/Back/Left/Right/Top/Bottom labels around the box. */
+  showFaces: boolean;
+  /** Outer box size, used to place the face labels. */
+  boxSize: { L: number; W: number; H: number } | null;
   snap: SnapMode;
   /** Increment to clear the current measurement. */
   clearToken: number;
@@ -114,6 +118,7 @@ interface SceneRefs {
   group: THREE.Group;
   grid: THREE.GridHelper;
   axes: THREE.Group;
+  faces: THREE.Group;
   marks: THREE.Group;
   hover: THREE.Group;
   hoverKey: string | null;
@@ -176,6 +181,61 @@ function makeGrid(theme: Theme): THREE.GridHelper {
   return grid;
 }
 
+/** On-screen height of face labels (fraction of the view); constant whatever the zoom. */
+const LABEL_SCREEN_HEIGHT = 0.019;
+
+/** A rounded text tag that always faces the camera and keeps the same size on screen. */
+function labelSprite(text: string): THREE.Sprite {
+  const px = 48;
+  const c = document.createElement('canvas');
+  const g = c.getContext('2d')!;
+  g.font = `600 ${px}px system-ui, sans-serif`;
+  const w = Math.ceil(g.measureText(text).width) + px;
+  c.width = w;
+  c.height = px * 1.6;
+  g.fillStyle = 'rgba(47, 111, 222, 0.92)';
+  const r = c.height / 2;
+  g.beginPath();
+  g.roundRect(0, 0, w, c.height, r);
+  g.fill();
+  g.font = `600 ${px}px system-ui, sans-serif`;
+  g.fillStyle = '#ffffff';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(text, w / 2, c.height / 2 + 2);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, sizeAttenuation: false }));
+  s.scale.set((LABEL_SCREEN_HEIGHT * w) / c.height, LABEL_SCREEN_HEIGHT, 1);
+  s.renderOrder = 5;
+  return s;
+}
+
+/** Labels just outside each face of the box, named as in the settings (Lid = top). */
+function buildFaceLabels(group: THREE.Group, size: { L: number; W: number; H: number }, lidLift: number) {
+  group.children.slice().forEach((c) => {
+    group.remove(c);
+    disposeObject(c);
+  });
+  const { L, W, H } = size;
+  const big = Math.max(L, W, H);
+  // Distance of each label from its face (labels themselves are a fixed screen size).
+  const off = Math.max(4, big * 0.08);
+  const items: [string, number, number, number][] = [
+    ['Front', 0, -W / 2 - off, H / 2],
+    ['Back', 0, W / 2 + off, H / 2],
+    ['Left', -L / 2 - off, 0, H / 2],
+    ['Right', L / 2 + off, 0, H / 2],
+    ['Top', 0, 0, H + off + lidLift],
+    ['Bottom', 0, 0, -off],
+  ];
+  for (const [text, x, y, z] of items) {
+    const s = labelSprite(text);
+    s.position.set(x, y, z);
+    group.add(s);
+  }
+}
+
 function textSprite(text: string, color: string): THREE.Sprite {
   const c = document.createElement('canvas');
   c.width = c.height = 64;
@@ -221,7 +281,7 @@ function buildPlaneAxes(axes: THREE.Group, len: number) {
 }
 
 export function Viewer(props: ViewerProps) {
-  const { parts, show, layout, theme, resetToken, height, measuring, snap, clearToken, onMeasure } = props;
+  const { parts, show, layout, theme, resetToken, height, measuring, snap, clearToken, onMeasure, showFaces, boxSize } = props;
   const hostRef = useRef<HTMLDivElement>(null);
   const gimbalRef = useRef<HTMLCanvasElement>(null);
   const refs = useRef<SceneRefs | null>(null);
@@ -258,6 +318,9 @@ export function Viewer(props: ViewerProps) {
 
     const grid = makeGrid(live.current.theme);
     scene.add(grid);
+    const faces = new THREE.Group();
+    faces.visible = false;
+    scene.add(faces);
     const axes = new THREE.Group();
     buildPlaneAxes(axes, 60);
     scene.add(axes);
@@ -269,7 +332,7 @@ export function Viewer(props: ViewerProps) {
     const hover = new THREE.Group();
     scene.add(hover);
 
-    const r: SceneRefs = { renderer, scene, camera, controls, group, grid, axes, marks, hover, hoverKey: null, meshes: new Map(), fitted: false, modelSize: 80 };
+    const r: SceneRefs = { renderer, scene, camera, controls, group, grid, axes, faces, marks, hover, hoverKey: null, meshes: new Map(), fitted: false, modelSize: 80 };
     refs.current = r;
 
     const resize = () => {
@@ -548,6 +611,18 @@ export function Viewer(props: ViewerProps) {
   useEffect(() => {
     if (refs.current && resetToken > 0) fitCamera(refs.current);
   }, [resetToken]);
+
+  // Face labels: rebuilt when the box size changes.
+  const sizeKey = boxSize ? `${boxSize.L},${boxSize.W},${boxSize.H}` : '';
+  useEffect(() => {
+    const r = refs.current;
+    if (!r) return;
+    // The top label rides above the lid when it is lifted (exploded view).
+    const lift = layout === 'exploded' ? Math.max(15, height * 0.6) : 0;
+    if (boxSize && showFaces) buildFaceLabels(r.faces, boxSize, lift);
+    r.faces.visible = showFaces && !!boxSize;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showFaces, sizeKey, layout, height]);
 
   // Theme colours.
   useEffect(() => {
