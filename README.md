@@ -17,7 +17,7 @@ Design 3D-printable electronics enclosures in your browser. Set the size, pick a
 - **Text and logos**: embossed or engraved text in bundled open-source fonts (Roboto, Montserrat, Oswald, Roboto Mono, Allerta Stencil) or a simple built-in stroke font, and SVG logos.
 - **Extras**: zip-tie anchors with adjustable height, battery compartments, and a gasket groove with a matching printable gasket (TPU).
 - **Viewer**: orbit/pan/zoom, an axis gimbal (click an axis to look along it), X/Y axis markers on the ground plane, assembled / exploded / side-by-side layouts, light and pure-black dark themes, and a measure tool that snaps to vertices, faces (with the gap between parallel faces) or centres (faces, holes and rounded edges, with their diameter).
-- **Saving**: autosave in the browser, undo/redo (Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z), versioned JSON import/export, STL export per part or as one ZIP.
+- **Saving and export**: autosave in the browser, undo/redo (Ctrl+Z, Ctrl+Y / Ctrl+Shift+Z), versioned JSON import/export, and STL (for printing) or STEP (for CAD) export as a ZIP with one file per part.
 
 ## Setup
 
@@ -36,7 +36,7 @@ Other commands:
 | --- | --- |
 | `npm run build` | Type-checks and builds the static site into `dist/` |
 | `npm run preview` | Serves the built `dist/` folder locally |
-| `npm test` | Builds every lid type and many feature combinations, and checks each exported STL is watertight and manifold |
+| `npm test` | Builds every lid type and many feature combinations, checks each exported STL is watertight and manifold, and reads STEP exports back with OpenCascade to check the solids |
 | `npm run typecheck` | Type-checks only |
 
 ## Static hosting
@@ -55,7 +55,7 @@ The geometry engine is WebAssembly, so the page must be served over HTTP(S); ope
 - Drag to orbit, right-drag to pan, scroll to zoom. **Reset view** fits the model. Toggle the base, lid, other parts and board preview, or turn on **Exploded** to lift the lid.
 - Positions of holes, vents and labels are offsets from the centre of the face, as seen from outside. Standoffs, dividers and other internal parts use X/Y from the centre of the box.
 - Problems that stop the model building appear in a red box (the last valid model stays visible); less serious issues are listed under **warnings**.
-- **Export STL** downloads millimetre STLs, each laid flat for printing: the base upright, the lid upside down, and extra parts (hinge pin, gasket, PCB test print) flat. The ZIP also contains the design JSON.
+- **Export** opens a dialog where you pick STL or STEP and the parts to include. You get a ZIP with one file per part, each laid flat for printing (base upright, lid upside down, extra parts flat). STEP files contain proper solids with flat walls merged into single faces; curved surfaces stay faceted. Everything is in millimetres.
 - **Measure**: turn it on, pick a snap mode, click two points. Esc clears the measurement, a second Esc leaves the tool.
 
 ## Project layout

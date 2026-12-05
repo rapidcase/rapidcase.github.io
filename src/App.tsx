@@ -11,7 +11,7 @@ import { HolesSection } from './ui/sections/CutoutsSection';
 import { VentsSection } from './ui/sections/VentsSection';
 import { DividersSection, PcbSection } from './ui/sections/PcbSection';
 import { MountingSection } from './ui/sections/MountingSection';
-import { ExtrasSection, MarksSection } from './ui/sections/ExtrasSection';
+import { ExtrasSection, MarksSection, SealSection } from './ui/sections/ExtrasSection';
 import { formatLength, unitLabel } from './model/units';
 
 function useShortcuts(onEscape: () => void) {
@@ -96,6 +96,7 @@ export default function App() {
           <EnclosureSection />
           <CornersSection />
           <LidSection />
+          <SealSection />
           <HolesSection />
           <VentsSection />
           <PcbSection />
@@ -104,7 +105,6 @@ export default function App() {
           <MarksSection />
           <ExtrasSection />
           <footer className="panel-footer">Designs are saved in this browser automatically. Use Export config to keep a copy.</footer>
-          <div className="panel-version" title="RapidCase version">v{__APP_VERSION__}</div>
         </aside>
         <section className="viewer" aria-label="3D preview">
           <Viewer

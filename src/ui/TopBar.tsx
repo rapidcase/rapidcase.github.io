@@ -1,15 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
-import { zipSync } from 'fflate';
+import { useRef, useState } from 'react';
 import { store, useConfig, useHistory } from '../state/store';
 import { setPrefs, usePrefs } from '../state/prefs';
 import { notify } from '../state/toast';
-import { exportParts } from '../state/geometry';
 import { defaultConfig } from '../model/defaults';
 import { validateConfig } from '../model/validate';
 import { downloadBlob } from '../lib/download';
 import type { PreviewPart } from '../geometry/protocol';
 import { KOFI_URL } from '../config';
 import { Logo } from './Logo';
+import { ExportDialog, type ExportFormat } from './ExportDialog';
 
 interface Props {
   parts: PreviewPart[] | null;
@@ -21,44 +20,9 @@ export function TopBar({ parts, blocked }: Props) {
   const { canUndo, canRedo } = useHistory();
   const { units, theme } = usePrefs();
   const fileRef = useRef<HTMLInputElement>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [exporting, setExporting] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!menuOpen) return;
-    const close = (e: MouseEvent) => {
-      if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
-    };
-    window.addEventListener('mousedown', close);
-    return () => window.removeEventListener('mousedown', close);
-  }, [menuOpen]);
+  const [dialog, setDialog] = useState<ExportFormat | null>(null);
 
   const exportable = (parts ?? []).filter((p) => p.role !== 'ghost');
-
-  const doExport = async (which: string | 'zip') => {
-    setMenuOpen(false);
-    setExporting(true);
-    try {
-      const files = await exportParts(cfg);
-      const bad = files.filter((f) => !f.watertight);
-      if (bad.length) notify('error', 'Check before printing', bad.map((f) => `${f.label} may not be watertight. Try nudging overlapping features.`));
-      if (which === 'zip') {
-        const entries: Record<string, Uint8Array> = {};
-        for (const f of files) entries[`rapidcase-${f.name}.stl`] = new Uint8Array(f.stl);
-        entries['rapidcase-design.json'] = new TextEncoder().encode(JSON.stringify(cfg, null, 2));
-        downloadBlob(zipSync(entries, { level: 6 }), 'rapidcase-parts.zip', 'application/zip');
-      } else {
-        const f = files.find((x) => x.name === which);
-        if (!f) throw new Error('That part is not in the current design.');
-        downloadBlob(f.stl, `rapidcase-${f.name}.stl`, 'model/stl');
-      }
-    } catch (e) {
-      notify('error', 'Export failed', [(e as Error).message]);
-    } finally {
-      setExporting(false);
-    }
-  };
 
   const importFile = async (file: File) => {
     let raw: unknown;
@@ -94,6 +58,7 @@ export function TopBar({ parts, blocked }: Props) {
         </span>
       </div>
       <div className="toolbar">
+        <span className="app-version" title="RapidCase version">v{__APP_VERSION__}</span>
         <a className="kofi-button" href={KOFI_URL} target="_blank" rel="noopener noreferrer" title="Support RapidCase on Ko-fi">
           <svg className="kofi-cup" viewBox="0 0 24 24" width="18" height="18" aria-hidden>
             <path d="M8 2.5c-.6.8-.6 1.6 0 2.4M11 2c-.6.8-.6 1.7 0 2.5M14 2.5c-.6.8-.6 1.6 0 2.4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
@@ -151,32 +116,17 @@ export function TopBar({ parts, blocked }: Props) {
           <span className="label">Export config</span>
           <span className="icon-only">⤓</span>
         </button>
-        <div className="menu-wrap" ref={menuRef}>
-          <button
-            type="button"
-            className="primary"
-            disabled={blocked || exporting || exportable.length === 0}
-            onClick={() => setMenuOpen((o) => !o)}
-            aria-haspopup="menu"
-            aria-expanded={menuOpen}
-            title={blocked ? 'Fix the design error first' : 'Download printable STL files'}
-          >
-            {exporting ? 'Exporting…' : 'Export STL ▾'}
-          </button>
-          {menuOpen && (
-            <div className="menu" role="menu">
-              <button type="button" role="menuitem" onClick={() => doExport('zip')}>
-                All parts (.zip)
-              </button>
-              {exportable.map((p) => (
-                <button type="button" role="menuitem" key={p.name} onClick={() => doExport(p.name)}>
-                  {p.label} (.stl)
-                </button>
-              ))}
-              <div className="menu-note">Millimetres, laid flat for printing.</div>
-            </div>
-          )}
-        </div>
+        <button
+          type="button"
+          className="primary"
+          disabled={blocked || exportable.length === 0}
+          onClick={() => setDialog('stl')}
+          aria-haspopup="dialog"
+          title={blocked ? 'Fix the design error first' : 'Download STL or STEP files'}
+        >
+          Export
+        </button>
+        {dialog && <ExportDialog format={dialog} parts={exportable} config={cfg} onClose={() => setDialog(null)} />}
       </div>
     </header>
   );

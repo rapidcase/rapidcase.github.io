@@ -6,7 +6,7 @@ import { BATTERIES, BATTERY_TYPES } from '../../data/batteries';
 import { FONTS } from '../../data/fonts';
 import { parseSvgLogo } from '../../lib/svgLogo';
 import { notify } from '../../state/toast';
-import { Empty, Grid, ItemCard, NumberField, Section, Segmented, SelectField, TextField, Toggle } from '../controls';
+import { Empty, Grid, ItemCard, NumberField, Section, Segmented, SelectField, TextField, Toggle, Note } from '../controls';
 import { FACE_OPTIONS } from '../hooks';
 
 function MarkCard({ m, index }: { m: Mark; index: number }) {
@@ -149,7 +149,7 @@ function BatteryCard({ b, index }: { b: Battery; index: number }) {
 export function ExtrasSection() {
   const cfg = useConfig();
   const e = cfg.extras;
-  const count = e.zipTies.length + e.batteries.length + (e.gasket.enabled ? 1 : 0);
+  const count = e.zipTies.length + e.batteries.length;
   return (
     <Section id="extras" title="Extras" summary={count ? String(count) : undefined}>
       <h4 className="sub">Zip-tie anchors</h4>
@@ -168,17 +168,29 @@ export function ExtrasSection() {
       <button type="button" onClick={() => addItem('extras.batteries', makeBattery('AA'))}>
         + Battery compartment
       </button>
+    </Section>
+  );
+}
 
-      <h4 className="sub">Seal</h4>
-      <Toggle label="Gasket groove on the wall top" checked={e.gasket.enabled} onChange={(v) => setPath('extras.gasket.enabled', v)} />
-      {e.gasket.enabled && (
-        <Grid>
-          <NumberField label="Groove width" value={e.gasket.width} min={0.6} max={10} onChange={(v) => setPath('extras.gasket.width', v)} />
-          <NumberField label="Groove depth" value={e.gasket.depth} min={0.4} max={10} onChange={(v) => setPath('extras.gasket.depth', v)} />
-          <NumberField label="Gasket squeeze" value={e.gasket.squeeze} min={0} max={3} onChange={(v) => setPath('extras.gasket.squeeze', v)} hint="Height above the wall top" />
-        </Grid>
+/** Gasket groove in the wall top and the matching printable gasket. */
+export function SealSection() {
+  const cfg = useConfig();
+  const g = cfg.extras.gasket;
+  const slide = cfg.lid.type === 'slide';
+  return (
+    <Section id="seal" title="Seal" summary={g.enabled ? (slide ? 'Off (sliding lid)' : 'Gasket') : undefined}>
+      <Toggle label="Gasket groove on the wall top" checked={g.enabled} onChange={(v) => setPath('extras.gasket.enabled', v)} />
+      {slide && <Note tone="warn">Gasket grooves aren't available with sliding lids.</Note>}
+      {g.enabled && !slide && (
+        <>
+          <Grid cols={3}>
+            <NumberField label="Groove width" value={g.width} min={0.6} max={10} onChange={(v) => setPath('extras.gasket.width', v)} />
+            <NumberField label="Groove depth" value={g.depth} min={0.4} max={10} onChange={(v) => setPath('extras.gasket.depth', v)} />
+            <NumberField label="Squeeze" value={g.squeeze} min={0} max={3} onChange={(v) => setPath('extras.gasket.squeeze', v)} hint="Above wall top" />
+          </Grid>
+          <div className="field-hint">A matching gasket is exported as its own part. Print it in TPU (or another flexible filament).</div>
+        </>
       )}
-      {e.gasket.enabled && <div className="field-hint">A matching gasket is exported as its own part. Print it in TPU (or another flexible filament).</div>}
     </Section>
   );
 }

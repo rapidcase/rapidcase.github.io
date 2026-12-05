@@ -1,9 +1,9 @@
-// Talks to the geometry worker: debounced previews and STL exports.
+// Talks to the geometry worker: debounced previews and STL/STEP exports.
 
 import { useEffect, useRef, useState } from 'react';
 import type { Config } from '../model/types';
 import type { Dims } from '../geometry/dims';
-import type { ExportFile, PreviewPart, WorkerResponse } from '../geometry/protocol';
+import type { ExportFile, ExportOptions, PreviewPart, WorkerRequest, WorkerResponse } from '../geometry/protocol';
 
 let worker: Worker | null = null;
 let nextId = 1;
@@ -28,11 +28,14 @@ function getWorker(): Worker {
   return worker;
 }
 
-function request(kind: 'preview' | 'export', config: Config): Promise<WorkerResponse> {
+/** A worker request without its id (Omit applied to each member of the union). */
+type RequestBody = WorkerRequest extends infer T ? (T extends unknown ? Omit<T, 'id'> : never) : never;
+
+function request(msg: RequestBody): Promise<WorkerResponse> {
   const id = nextId++;
   return new Promise((resolve) => {
     pending.set(id, resolve);
-    getWorker().postMessage({ id, kind, config });
+    getWorker().postMessage({ ...msg, id });
   });
 }
 
@@ -60,7 +63,7 @@ export function useGeometry(config: Config, debounceMs = 150): GeometryState {
       }
       inflight.current = true;
       setState((s) => ({ ...s, busy: true }));
-      request('preview', cfg).then((res) => {
+      request({ kind: 'preview', config: cfg }).then((res) => {
         inflight.current = false;
         const next = queued.current;
         queued.current = null;
@@ -81,8 +84,8 @@ export function useGeometry(config: Config, debounceMs = 150): GeometryState {
   return state;
 }
 
-export async function exportParts(config: Config): Promise<ExportFile[]> {
-  const res = await request('export', config);
+export async function exportParts(config: Config, options: ExportOptions): Promise<ExportFile[]> {
+  const res = await request({ kind: 'export', config, options });
   if (res.kind === 'export') return res.files;
   if (res.kind === 'error') throw new Error(res.message);
   throw new Error('Unexpected response from the geometry worker.');

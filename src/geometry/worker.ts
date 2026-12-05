@@ -6,6 +6,7 @@ import { initManifold, scoped } from './manifold';
 import { buildModel } from './build';
 import { UserError } from './dims';
 import { isWatertight, meshOf, toBinaryStl } from './mesh';
+import { toStep } from './step';
 import type { WorkerRequest, WorkerResponse, PreviewPart, ExportFile } from './protocol';
 import type { Config } from '../model/types';
 import { hasFont, registerFont } from './fonts';
@@ -57,16 +58,36 @@ self.onmessage = async (e: MessageEvent<WorkerRequest>) => {
       const transfer = result.parts.flatMap((p) => [p.positions.buffer, p.indices.buffer]);
       post({ id: req.id, kind: 'preview', ...result, ms: performance.now() - t0 }, transfer);
     } else {
+      const o = req.options;
       const files = scoped(() => {
         const model = buildModel(req.config);
-        return model.parts
-          .filter((p) => p.exportable)
-          .map((p): ExportFile => {
-            const mesh = meshOf(p.print());
-            return { name: p.name, label: p.label, stl: toBinaryStl(mesh, `RapidCase ${p.label}`), watertight: isWatertight(mesh) };
+        const chosen = model.parts
+          .filter((p) => p.exportable && o.parts.includes(p.name))
+          .map((p) => {
+            const m = o.pose === 'print' ? p.print() : p.manifold.simplify(1e-4);
+            return { name: p.name, label: p.label, mesh: meshOf(m) };
           });
+        if (o.format === 'stl') {
+          return chosen.map(
+            (p): ExportFile => ({
+              fileName: `rapidcase-${p.name}.stl`,
+              label: p.label,
+              data: toBinaryStl(p.mesh, `RapidCase ${p.label}`),
+              watertight: isWatertight(p.mesh),
+            }),
+          );
+        }
+        const enc = new TextEncoder();
+        const stepFile = (list: typeof chosen, fileName: string, label: string): ExportFile => ({
+          fileName,
+          label,
+          data: enc.encode(toStep(list, { mergeFaces: o.mergeFaces, product: fileName.replace(/.step$/, '') })).buffer as ArrayBuffer,
+          watertight: list.every((p) => isWatertight(p.mesh)),
+        });
+        if (o.combine) return [stepFile(chosen, 'rapidcase.step', 'All parts')];
+        return chosen.map((p) => stepFile([p], `rapidcase-${p.name}.step`, p.label));
       });
-      post({ id: req.id, kind: 'export', files }, files.map((f) => f.stl));
+      post({ id: req.id, kind: 'export', files }, files.map((f) => f.data));
     }
   } catch (err) {
     const userError = err instanceof UserError;

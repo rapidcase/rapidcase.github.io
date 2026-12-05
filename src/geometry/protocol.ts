@@ -5,7 +5,21 @@ import type { Dims } from './dims';
 import type { PartRole } from './build';
 import type { PartPlace } from './context';
 
-export type WorkerRequest = { id: number; kind: 'preview' | 'export'; config: Config };
+export interface ExportOptions {
+  format: 'stl' | 'step';
+  /** Part names to include. */
+  parts: string[];
+  /** 'print': each part laid flat for printing. 'assembled': as shown closed. */
+  pose: 'print' | 'assembled';
+  /** STEP: merge coplanar triangles into single faces. */
+  mergeFaces: boolean;
+  /** STEP: put all parts into one file (as separate bodies). */
+  combine: boolean;
+}
+
+export type WorkerRequest =
+  | { id: number; kind: 'preview'; config: Config }
+  | { id: number; kind: 'export'; config: Config; options: ExportOptions };
 
 export interface PreviewPart {
   name: string;
@@ -18,9 +32,10 @@ export interface PreviewPart {
 }
 
 export interface ExportFile {
-  name: string;
+  /** File name without folder, e.g. "rapidcase-base.stl". */
+  fileName: string;
   label: string;
-  stl: ArrayBuffer;
+  data: ArrayBuffer;
   watertight: boolean;
 }
 
