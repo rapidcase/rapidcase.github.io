@@ -93,6 +93,7 @@ Presets are plain data, so adding one needs no other code changes:
 ## Notes
 
 - The **Support** button in the top bar links to Ko-fi. Set your page in `src/config.ts` (`KOFI_URL`).
+- Visits are counted with [GoatCounter](https://www.goatcounter.com), which sets no cookies and collects no personal data. Set the site code in `src/config.ts` (`GOATCOUNTER_CODE`); leave it empty to turn counting off. Local development servers are never counted.
 
 - All values are stored in millimetres; inches are only a display unit, so switching back and forth never changes a value.
 - The fit clearance for mating parts (default 0.2 mm) is defined once in `src/geometry/constants.ts` and can be changed per design under Enclosure > Advanced.
