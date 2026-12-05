@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- RapidCase "Rapid port" mark, simplified for small sizes. -->
+  <rect x="2" y="11.5" width="6" height="2.4" rx="1.2" fill="#5b8fd9"/>
+  <rect x="0.5" y="15.8" width="7.5" height="2.4" rx="1.2" fill="#5b8fd9"/>
+  <rect x="2.5" y="20.1" width="5.5" height="2.4" rx="1.2" fill="#5b8fd9"/>
+  <rect x="10.5" y="10" width="20.5" height="15" rx="2.6" fill="#2f6fde"/>
+  <rect x="9.5" y="7.5" width="22.5" height="4" rx="1.6" fill="#9cc0f2"/>
+  <rect x="16" y="15.6" width="9.5" height="3.6" rx="1.8" fill="#ffffff"/>
+</svg>
