@@ -9,7 +9,7 @@ import { EnclosureSection, CornersSection } from './ui/sections/EnclosureSection
 import { LidSection } from './ui/sections/LidSection';
 import { HolesSection } from './ui/sections/CutoutsSection';
 import { VentsSection } from './ui/sections/VentsSection';
-import { DividersSection, PcbSection } from './ui/sections/PcbSection';
+import { BoardsSection, DividersSection } from './ui/sections/PcbSection';
 import { MountingSection } from './ui/sections/MountingSection';
 import { ExtrasSection, MarksSection, SealSection } from './ui/sections/ExtrasSection';
 import { formatLength, unitLabel } from './model/units';
@@ -82,7 +82,9 @@ export default function App() {
     document.documentElement.dataset.theme = prefs.theme;
   }, [prefs.theme]);
 
-  const hasExtras = !!geo.parts?.some((p) => p.role === 'extra');
+  const extras = geo.parts?.filter((p) => p.role === 'extra') ?? [];
+  const toggleHidden = (name: string, visible: boolean) =>
+    setPrefs({ hiddenParts: visible ? prefs.hiddenParts.filter((n) => n !== name) : [...prefs.hiddenParts, name] });
   const hasBoard = !!geo.parts?.some((p) => p.role === 'ghost');
 
   const describe = (p: MeasureState['a']) =>
@@ -99,17 +101,16 @@ export default function App() {
           <SealSection />
           <HolesSection />
           <VentsSection />
-          <PcbSection />
+          <BoardsSection />
           <DividersSection />
           <MountingSection />
           <MarksSection />
           <ExtrasSection />
-          <footer className="panel-footer">Designs are saved in this browser automatically. Use Export config to keep a copy.</footer>
         </aside>
         <section className="viewer" aria-label="3D preview">
           <Viewer
             parts={geo.parts}
-            show={{ base: prefs.showBase, lid: prefs.showLid, extras: prefs.showExtras, board: prefs.showBoard }}
+            show={{ base: prefs.showBase, lid: prefs.showLid, hidden: prefs.hiddenParts, board: prefs.showBoard }}
             layout={prefs.layout}
             theme={prefs.theme}
             resetToken={resetToken}
@@ -137,11 +138,11 @@ export default function App() {
             <label className="chip">
               <input type="checkbox" checked={prefs.showLid} onChange={(e) => setPrefs({ showLid: e.target.checked })} /> Lid
             </label>
-            {hasExtras && (
-              <label className="chip">
-                <input type="checkbox" checked={prefs.showExtras} onChange={(e) => setPrefs({ showExtras: e.target.checked })} /> Other parts
+            {extras.map((p) => (
+              <label key={p.name} className="chip">
+                <input type="checkbox" checked={!prefs.hiddenParts.includes(p.name)} onChange={(e) => toggleHidden(p.name, e.target.checked)} /> {p.label}
               </label>
-            )}
+            ))}
             {hasBoard && (
               <label className="chip">
                 <input type="checkbox" checked={prefs.showBoard} onChange={(e) => setPrefs({ showBoard: e.target.checked })} /> Board

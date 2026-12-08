@@ -6,6 +6,7 @@ import {
   cutoutFromPreset,
   defaultConfig,
   makeBattery,
+  makeBoard,
   makeDivider,
   makeMark,
   makeStandoff,
@@ -103,6 +104,86 @@ describe('lid types', () => {
     expectPrintable(cfg, ['base', 'lid']);
   });
 
+  for (const size of ['M2', 'M3', 'M4'] as const) {
+    it(`screw lid with ${size} nut traps at the top of the posts`, () => {
+      const cfg = defaultConfig();
+      cfg.fastening.lid = { type: 'nut', size };
+      cfg.lid.nutPosition = 'top';
+      expectPrintable(cfg, ['base', 'lid']);
+    });
+  }
+
+  for (const face of ['front', 'back', 'left', 'right'] as const) {
+    it(`snap-fit lid with a pry slot on the ${face} wall`, () => {
+      const cfg = defaultConfig();
+      cfg.lid.type = 'snap';
+      cfg.lid.snapPrySlot = true;
+      cfg.lid.snapPryFace = face;
+      cfg.lid.pryWidth = 14;
+      cfg.lid.pryDepth = 2;
+      expectPrintable(cfg, ['base', 'lid']);
+    });
+  }
+
+  for (const [l, w] of [[60, 60], [80, 110], [40, 30]] as const) {
+    for (const face of ['front', 'left'] as const) {
+      it(`snap-fit lid ${l} x ${w} with balanced snaps and a pry slot on the ${face} wall`, () => {
+        const cfg = defaultConfig();
+        cfg.box.length = l;
+        cfg.box.width = w;
+        cfg.lid.type = 'snap';
+        cfg.lid.snapPrySlot = true;
+        cfg.lid.snapPryFace = face;
+        expectPrintable(cfg, ['base', 'lid']);
+      });
+    }
+  }
+
+  for (const pryWidth of [10, 30]) {
+    it(`hinged lid that clicks shut with a ${pryWidth} mm pry slot (bumps either side)`, () => {
+      const cfg = defaultConfig();
+      cfg.lid.type = 'hinge';
+      cfg.lid.hingeClick = true;
+      cfg.lid.hingePrySlot = true;
+      cfg.lid.pryWidth = pryWidth;
+      const { warnings } = expectPrintable(cfg, ['base', 'lid']);
+      expect(warnings).toEqual([]);
+    });
+  }
+
+  for (const [count, pry] of [[3, false], [3, true]] as const) {
+    it(`hinged lid with ${count} click-shut snaps${pry ? ' split around a pry slot' : ''}`, () => {
+      const cfg = defaultConfig();
+      cfg.lid.type = 'hinge';
+      cfg.lid.hingeClick = true;
+      cfg.lid.hingeClickCount = count;
+      cfg.lid.hingePrySlot = pry;
+      const { warnings } = expectPrintable(cfg, ['base', 'lid']);
+      expect(warnings).toEqual([]);
+    });
+  }
+
+  it('hinged lid that clicks shut, with a pry slot', () => {
+    const cfg = defaultConfig();
+    cfg.lid.type = 'hinge';
+    cfg.lid.lip = false; // the click closure turns the lip on by itself
+    cfg.lid.hingeClick = true;
+    cfg.lid.hingePrySlot = true;
+    cfg.lid.pryWidth = 12;
+    const { warnings } = expectPrintable(cfg, ['base', 'lid']);
+    expect(warnings).toEqual([]);
+  });
+
+  it('LiPo pouch compartment and a cable gland', () => {
+    const cfg = defaultConfig();
+    cfg.box.length = 100;
+    cfg.box.width = 70;
+    cfg.extras.batteries.push(makeBattery('LiPo', { count: 1, pouch: { length: 50, width: 34, thickness: 5, leadEnd: -1, leadOffset: 8, leadWidth: 6 } }));
+    cfg.cutouts.push(cutoutFromPreset('pg7', 'right', 'hole'));
+    const { warnings } = expectPrintable(cfg, ['base', 'lid']);
+    expect(warnings).toEqual([]);
+  });
+
   it('sliding lid with flex slots', () => {
     const cfg = defaultConfig();
     cfg.lid.type = 'slide';
@@ -181,11 +262,8 @@ describe('everything at once', () => {
         makeVent({ face: 'front', pattern: 'slots', orientation: 'vertical', size: 2, length: 10, cols: 6, rows: 1, u: 25 }),
         makeVent({ face: 'bottom', pattern: 'round', size: 3, cols: 4, rows: 4 }),
       );
-      cfg.pcb.board = 'rpi-zero';
-      cfg.pcb.x = 0;
-      cfg.pcb.y = -15;
-      cfg.fastening.pcb = { type: 'insert', size: 'M2.5' };
-      cfg.pcb.standoffs.push(makeStandoff({ x: 35, y: 20, height: 6 }));
+      cfg.pcb.boards.push(makeBoard('rpi-zero', { y: -15, screw: { type: 'insert', size: 'M2.5' } }));
+      cfg.pcb.standoffs.push(makeStandoff({ x: 35, y: 20, height: 6, screw: { type: 'nut', size: 'M3' } }));
       cfg.pcb.testPrint = true;
       cfg.dividers.push(makeDivider({ axis: 'y', position: 38, height: 12 }));
       cfg.dividers.push(makeDivider({ axis: 'x', position: 5, length: 20, offset: 35, height: 10 }));
@@ -224,9 +302,7 @@ describe('everything at once', () => {
     for (const b of BOARDS) {
       const cfg = defaultConfig();
       cfg.cutouts = [];
-      cfg.pcb.board = b.id;
-      cfg.pcb.standoffHeight = b.standoffHeight;
-      cfg.fastening.pcb = { type: 'selftap', size: b.screw ?? 'M2' };
+      cfg.pcb.boards.push(makeBoard(b.id));
       cfg.box.length = b.length + 2 * 4;
       cfg.box.width = b.width + 2 * 4;
       cfg.box.height = 30;
@@ -258,9 +334,20 @@ describe('gasket and test print', () => {
     const { reports } = expectPrintable(cfg, ['base', 'lid', 'gasket']);
     expect(reports.find((r) => r.name === 'gasket')!.tris).toBeGreaterThan(12);
   });
+  it('two boards in one enclosure, with a test print', () => {
+    const cfg = defaultConfig();
+    cfg.box.length = 130;
+    cfg.box.width = 70;
+    cfg.box.height = 30;
+    cfg.cutouts = [];
+    cfg.pcb.boards.push(makeBoard('rpi-zero', { x: -25, y: -15 }), makeBoard('esp32-c3-supermini', { x: 40, y: 10 }));
+    cfg.pcb.testPrint = true;
+    expectPrintable(cfg, ['base', 'lid', 'pcb-test']);
+  });
+
   it('PCB test print for a board without holes (corner guides)', () => {
     const cfg = defaultConfig();
-    cfg.pcb.board = 'esp32-devkitc';
+    cfg.pcb.boards.push(makeBoard('esp32-devkitc'));
     cfg.pcb.testPrint = true;
     expectPrintable(cfg, ['base', 'lid', 'pcb-test']);
   });
@@ -284,6 +371,33 @@ describe('config validation', () => {
     expect(validateConfig({ hello: 1 }).ok).toBe(false);
     expect(validateConfig([]).ok).toBe(false);
   });
+  it('converts a version 1 design with one board into the board list', () => {
+    const v1 = JSON.parse(JSON.stringify(defaultConfig()));
+    v1.version = 1;
+    v1.fastening.pcb = { type: 'insert', size: 'M2.5' };
+    v1.pcb = {
+      board: 'rpi-4b',
+      x: 3,
+      y: -4,
+      rotation: 90,
+      standoffHeight: 7,
+      standoffDiameter: 6.5,
+      pcbThickness: 1.6,
+      disabledPorts: ['eth'],
+      showBoard: true,
+      testPrint: false,
+      standoffs: [{ id: 's1', x: 0, y: 0, height: 5, diameter: 6 }],
+    };
+    const r = validateConfig(v1);
+    expect(r.ok).toBe(true);
+    const b = r.config!.pcb.boards;
+    expect(b.length).toBe(1);
+    expect(b[0]).toMatchObject({ preset: 'rpi-4b', x: 3, y: -4, rotation: 90, standoffHeight: 7, disabledPorts: ['eth'] });
+    // The single screw setting moves onto every board and standoff.
+    expect(b[0].screw).toEqual({ type: 'insert', size: 'M2.5' });
+    expect(r.config!.pcb.standoffs[0].screw).toEqual({ type: 'insert', size: 'M2.5' });
+  });
+
   it('fills in missing settings from defaults', () => {
     const partial = JSON.parse(JSON.stringify(defaultConfig()));
     delete partial.mounting;

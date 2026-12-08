@@ -1,7 +1,8 @@
 import { setPath, useConfig } from '../../state/store';
 import type { LidType } from '../../model/types';
+import { SIDE_FACE_OPTIONS } from '../hooks';
 import { FASTENER_TYPES, SCREW_SIZES } from '../../data/fasteners';
-import { Grid, NumberField, Section, Segmented, Toggle } from '../controls';
+import { Grid, NumberField, Section, Segmented, Toggle, SelectField } from '../controls';
 
 const LID_TYPES: { value: LidType; label: string; title: string }[] = [
   { value: 'screw', label: 'Screw-on', title: 'Flat lid held by four corner screws' },
@@ -15,7 +16,7 @@ function LipFields({ always }: { always?: boolean }) {
   const L = cfg.lid;
   return (
     <>
-      {!always && <Toggle label="Alignment lip" checked={L.lip} onChange={(v) => setPath('lid.lip', v)} hint="A rim under the lid that locates it inside the walls." />}
+      {!always && <Toggle label="Alignment lip" checked={L.lip} onChange={(v) => setPath('lid.lip', v)} />}
       {(always || L.lip) && (
         <Grid>
           <NumberField label="Lip height" value={L.lipHeight} min={1} max={50} onChange={(v) => setPath('lid.lipHeight', v)} />
@@ -23,6 +24,17 @@ function LipFields({ always }: { always?: boolean }) {
         </Grid>
       )}
     </>
+  );
+}
+
+/** Width and depth of a pry slot (shared by snap-fit and hinged lids). */
+function PrySize() {
+  const L = useConfig().lid;
+  return (
+    <Grid>
+      <NumberField label="Slot width" value={L.pryWidth} min={1} max={200} onChange={(v) => setPath('lid.pryWidth', v)} />
+      <NumberField label="Slot depth" value={L.pryDepth} min={0.4} max={20} onChange={(v) => setPath('lid.pryDepth', v)} />
+    </Grid>
   );
 }
 
@@ -52,7 +64,17 @@ export function LidSection() {
             options={FASTENER_TYPES.map((t) => ({ value: t.id, label: t.id === 'selftap' ? 'Self-tapping' : t.id === 'insert' ? 'Heat-set insert' : 'Nut trap' }))}
           />
           <Segmented value={cfg.fastening.lid.size} onChange={(v) => setPath('fastening.lid.size', v)} options={SCREW_SIZES.map((sz) => ({ value: sz, label: sz }))} />
-          <div className="field-hint">Self-tapping: pilot hole straight into plastic. Heat-set insert: hole for a brass insert. Nut trap: hex pocket in the bottom for a nut.</div>
+          {cfg.fastening.lid.type === 'nut' && (
+            <Segmented
+              label="Nut position"
+              value={L.nutPosition}
+              onChange={(v) => setPath('lid.nutPosition', v)}
+              options={[
+                { value: 'bottom', label: 'Bottom of base' },
+                { value: 'top', label: 'Top of post' },
+              ]}
+            />
+          )}
           <LipFields />
         </>
       )}
@@ -65,8 +87,22 @@ export function LidSection() {
             <NumberField label="Snap depth" value={L.snapDepth} min={0.2} max={2} onChange={(v) => setPath('lid.snapDepth', v)} />
             <NumberField label="Snap length" value={L.snapLength} min={2} max={50} onChange={(v) => setPath('lid.snapLength', v)} />
           </Grid>
-          <Toggle label="Snaps on the short ends too" checked={L.snapEnds} onChange={(v) => setPath('lid.snapEnds', v)} />
-          <div className="field-hint">Slits beside each snap let the lip flex. 0.4–0.6 mm depth suits PLA; go deeper for PETG.</div>
+          <Toggle
+            label="Snaps on the short ends"
+            checked={L.snapEnds}
+            onChange={(v) => setPath('lid.snapEnds', v)}
+          />
+          <Toggle
+            label="Pry slot"
+            checked={L.snapPrySlot}
+            onChange={(v) => setPath('lid.snapPrySlot', v)}
+          />
+          {L.snapPrySlot && (
+            <>
+              <SelectField label="Pry slot wall" value={L.snapPryFace} options={SIDE_FACE_OPTIONS} onChange={(v) => setPath('lid.snapPryFace', v)} />
+              <PrySize />
+            </>
+          )}
         </>
       )}
 
@@ -81,13 +117,12 @@ export function LidSection() {
               { value: 'left', label: 'Left end' },
             ]}
           />
-          <NumberField label="Dovetail depth" value={L.dovetail} min={0.4} max={10} onChange={(v) => setPath('lid.dovetail', v)} hint="How far the lid edges reach into the walls." />
+          <NumberField label="Dovetail depth" value={L.dovetail} min={0.4} max={10} onChange={(v) => setPath('lid.dovetail', v)} />
           <Toggle label="Finger grip grooves" checked={L.grip} onChange={(v) => setPath('lid.grip', v)} />
           <Toggle
             label="Click into place when closed"
             checked={L.slideDetent}
             onChange={(v) => setPath('lid.slideDetent', v)}
-            hint="A small bump on each dovetail edge near the open end clicks into a dimple in the rail when the lid is fully closed."
           />
           {L.slideDetent && (
             <Toggle
@@ -107,12 +142,30 @@ export function LidSection() {
             <NumberField label="Knuckle Ø" value={L.knuckleDiameter} min={3} max={20} onChange={(v) => setPath('lid.knuckleDiameter', v)} />
             <NumberField label="Pin Ø" value={L.pinDiameter} min={1} max={10} onChange={(v) => setPath('lid.pinDiameter', v)} />
           </Grid>
-          <div className="field-hint">1.75 mm fits a piece of filament as the pin. Melt or glue the ends.</div>
-          <Toggle label="Export a printed pin" checked={L.exportPin} onChange={(v) => setPath('lid.exportPin', v)} />
-          <LipFields />
+          <Toggle label="Export hinge pin" checked={L.exportPin} onChange={(v) => setPath('lid.exportPin', v)} />
+          <Toggle
+            label="Click shut"
+            checked={L.hingeClick}
+            onChange={(v) => setPath('lid.hingeClick', v)}
+          />
+          {/* Click shut uses the lip, so its size sits right under this option. */}
+          {L.hingeClick && <LipFields always />}
+          {L.hingeClick && (
+            <Grid cols={3}>
+              <NumberField label="Snaps" kind="count" value={L.hingeClickCount} min={1} max={6} onChange={(v) => setPath('lid.hingeClickCount', v)} />
+              <NumberField label="Snap depth" value={L.snapDepth} min={0.2} max={2} onChange={(v) => setPath('lid.snapDepth', v)} />
+              <NumberField label="Snap length" value={L.snapLength} min={2} max={200} onChange={(v) => setPath('lid.snapLength', v)} />
+            </Grid>
+          )}
+          <Toggle
+            label="Pry slot"
+            checked={L.hingePrySlot}
+            onChange={(v) => setPath('lid.hingePrySlot', v)}
+          />
+          {L.hingePrySlot && <PrySize />}
+          {!L.hingeClick && <LipFields />}
         </>
       )}
-      <div className="field-hint">To put holes or windows in the lid, add them in Holes, ports & panel or Vents and choose the "Lid (top)" face.</div>
     </Section>
   );
 }

@@ -1,4 +1,4 @@
-// Presets for holes and cutouts: connector ports and front-panel
+// Presets for holes and cutouts: connector ports, cable glands and front-panel
 // parts. To add one, append an entry; it appears in the matching "Add" menu.
 //
 // Port sizes are the opening for the connector receptacle face plus a small
@@ -8,6 +8,7 @@
 
 export type PresetGroup =
   | 'Ports'
+  | 'Cable glands'
   | 'Displays'
   | 'Buttons'
   | 'Switches'
@@ -46,6 +47,14 @@ export const CUTOUT_PRESETS: CutoutPreset[] = [
   { id: 'audio-35', label: '3.5 mm audio jack', group: 'Ports', shape: 'circle', d: 6.5 },
 
 
+  // Cable glands (hole for the gland thread)
+  { id: 'pg7', label: 'PG7 gland', group: 'Cable glands', shape: 'circle', d: 12.5 },
+  { id: 'pg9', label: 'PG9 gland', group: 'Cable glands', shape: 'circle', d: 15.2 },
+  { id: 'pg11', label: 'PG11 gland', group: 'Cable glands', shape: 'circle', d: 18.6 },
+  { id: 'm12-gland', label: 'M12 gland', group: 'Cable glands', shape: 'circle', d: 12.2 },
+  { id: 'm16-gland', label: 'M16 gland', group: 'Cable glands', shape: 'circle', d: 16.2 },
+  { id: 'm20-gland', label: 'M20 gland', group: 'Cable glands', shape: 'circle', d: 20.2 },
+
   // Displays (visible window)
   { id: 'oled-091', label: '0.91" OLED 128x32', group: 'Displays', shape: 'rect', w: 23, h: 6.5, r: 0.5 },
   { id: 'oled-096', label: '0.96" OLED 128x64', group: 'Displays', shape: 'rect', w: 23, h: 12, r: 0.5 },
@@ -78,7 +87,7 @@ export const CUTOUT_PRESETS: CutoutPreset[] = [
 ];
 
 /** Order of the groups in the Add menu. */
-export const PRESET_GROUPS: PresetGroup[] = ['Ports', 'Displays', 'Buttons', 'Switches', 'LEDs'];
+export const PRESET_GROUPS: PresetGroup[] = ['Ports', 'Cable glands', 'Displays', 'Buttons', 'Switches', 'LEDs'];
 
 export function findCutoutPreset(id: string): CutoutPreset | undefined {
   return CUTOUT_PRESETS.find((p) => p.id === id);

@@ -17,4 +17,4 @@ export const MIN_WALL = 0.8;
 export const PCB_THICKNESS = 1.6;
 
 /** Target length of one segment on curved edges (smaller = smoother, slower). */
-export const ARC_SEGMENT_LENGTH = 0.6;
+export const ARC_SEGMENT_LENGTH = 0.25;

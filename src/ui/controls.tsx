@@ -266,10 +266,16 @@ export function ItemCard({
   onDuplicate?: () => void;
   children: ReactNode;
 }) {
+  const [open, setOpen] = useState(true);
   return (
-    <div className="item-card">
+    <div className={`item-card${open ? '' : ' collapsed'}`}>
       <div className="item-head">
-        <span className="item-title">{title}</span>
+        <button type="button" className="item-toggle" aria-expanded={open} title={open ? 'Collapse' : 'Expand'} onClick={() => setOpen(!open)}>
+          <span className="chevron" aria-hidden>
+            ▸
+          </span>
+          <span className="item-title">{title}</span>
+        </button>
         <span className="item-actions">
           {onDuplicate && (
             <button type="button" className="icon-button" title="Duplicate" aria-label="Duplicate" onClick={onDuplicate}>
@@ -281,7 +287,7 @@ export function ItemCard({
           </button>
         </span>
       </div>
-      {children}
+      {open && children}
     </div>
   );
 }

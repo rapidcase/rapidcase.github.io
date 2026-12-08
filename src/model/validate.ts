@@ -9,6 +9,7 @@ import { CONFIG_VERSION, type Config } from './types';
 import {
   defaultConfig,
   makeBattery,
+  makeBoard,
   makeCutout,
   makeDivider,
   makeMark,
@@ -27,18 +28,22 @@ const ENUMS: Record<string, readonly (string | number)[]> = {
   'box.dimMode': ['inner', 'outer'],
   'lid.type': ['screw', 'snap', 'slide', 'hinge'],
   'lid.screwHead': ['countersunk', 'counterbore', 'flat'],
+  'lid.nutPosition': ['bottom', 'top'],
+  'lid.snapPryFace': ['front', 'back', 'left', 'right'],
   'lid.slideEnd': ['right', 'left'],
   'fastening.lid.type': FASTENER,
   'fastening.lid.size': SIZES,
-  'fastening.pcb.type': FASTENER,
-  'fastening.pcb.size': SIZES,
   'cutouts[].category': ['hole', 'panel'],
   'cutouts[].face': FACES,
   'cutouts[].shape': ['circle', 'rect'],
   'vents[].face': FACES,
   'vents[].pattern': ['slots', 'round', 'hex'],
   'vents[].orientation': ['horizontal', 'vertical'],
-  'pcb.rotation': [0, 90, 180, 270],
+  'pcb.boards[].rotation': [0, 90, 180, 270],
+  'pcb.boards[].screw.type': FASTENER,
+  'pcb.boards[].screw.size': SIZES,
+  'pcb.standoffs[].screw.type': FASTENER,
+  'pcb.standoffs[].screw.size': SIZES,
   'dividers[].axis': ['x', 'y'],
   'mounting.flanges.sides': ['ends', 'sides'],
   'mounting.flanges.screwHead': ['countersunk', 'counterbore', 'flat'],
@@ -48,13 +53,15 @@ const ENUMS: Record<string, readonly (string | number)[]> = {
   'extras.zipTies[].rotation': [0, 90],
   'extras.batteries[].type': BATTERY_TYPES,
   'extras.batteries[].rotation': [0, 90],
+  'extras.batteries[].pouch.leadEnd': [1, -1],
 };
 
 const ITEMS: Record<string, () => unknown> = {
   cutouts: () => makeCutout(),
   vents: () => makeVent(),
   'pcb.standoffs': () => makeStandoff(),
-  'pcb.disabledPorts': () => '',
+  'pcb.boards': () => makeBoard('arduino-uno'),
+  'pcb.boards[].disabledPorts': () => '',
   dividers: () => makeDivider(),
   marks: () => makeMark('text'),
   'extras.zipTies': () => makeZipTie(),
@@ -170,8 +177,35 @@ function walk(value: unknown, template: unknown, path: string, key: string, sche
 
 /** Upgrade older config versions to the current one. */
 function migrate(raw: Record<string, unknown>): Record<string, unknown> {
-  // Version 1 is the first format; future versions add steps here.
-  return raw;
+  const out = { ...raw };
+  // Version 1 -> 2: a single board ("pcb.board" and its settings) became a list of placed boards.
+  if ((raw.version as number) < 2 && raw.pcb && typeof raw.pcb === 'object') {
+    const p = raw.pcb as Record<string, unknown>;
+    const boards: unknown[] = [];
+    if (typeof p.board === 'string' && p.board !== 'none') {
+      boards.push({
+        id: newId('p'),
+        preset: p.board,
+        x: p.x,
+        y: p.y,
+        rotation: p.rotation,
+        standoffHeight: p.standoffHeight,
+        standoffDiameter: p.standoffDiameter,
+        pcbThickness: p.pcbThickness,
+        disabledPorts: p.disabledPorts,
+      });
+    }
+    out.pcb = { ...p, boards };
+  }
+  // One screw setting for all standoffs ("fastening.pcb") became a setting on each standoff and board.
+  const f = (raw.fastening as Record<string, unknown> | undefined)?.pcb;
+  const p = out.pcb as Record<string, unknown> | undefined;
+  if (f && typeof f === 'object' && p && typeof p === 'object') {
+    const give = (list: unknown) =>
+      Array.isArray(list) ? list.map((it) => (it && typeof it === 'object' && !('screw' in it) ? { ...it, screw: { ...f } } : it)) : list;
+    out.pcb = { ...p, boards: give(p.boards), standoffs: give(p.standoffs) };
+  }
+  return out;
 }
 
 export function validateConfig(raw: unknown): ValidationResult {
@@ -190,10 +224,8 @@ export function validateConfig(raw: unknown): ValidationResult {
   const migrated = migrate(obj);
   const cfg = walk(migrated, defaultConfig(), '', '', '', errors) as Config;
   cfg.version = CONFIG_VERSION;
-  if (cfg.pcb.board !== 'none' && !findBoard(cfg.pcb.board)) {
-    warnings.push(`Unknown board "${cfg.pcb.board}" was removed.`);
-    cfg.pcb.board = 'none';
-  }
+  for (const b of cfg.pcb.boards.filter((pb) => !findBoard(pb.preset))) warnings.push(`Unknown board "${b.preset}" was removed.`);
+  cfg.pcb.boards = cfg.pcb.boards.filter((pb) => findBoard(pb.preset));
   for (const m of cfg.marks) {
     if (!findFont(m.font)) {
       warnings.push(`Unknown font "${m.font}" was replaced with the default.`);

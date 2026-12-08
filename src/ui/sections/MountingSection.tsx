@@ -61,10 +61,8 @@ export function MountingSection() {
               min={1}
               max={30}
               onChange={(v) => setPath('mounting.keyholes.headClearance', v)}
-              hint="Room for the screw head above the floor"
             />
           </Grid>
-          <div className="field-hint">The screw head slides towards the back face, so hang the box with the back face up.</div>
         </div>
       )}
 

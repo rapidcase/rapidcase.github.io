@@ -8,7 +8,7 @@ import { initManifold, scoped } from '../src/geometry/manifold';
 import { buildModel } from '../src/geometry/build';
 import { meshOf, type MeshData } from '../src/geometry/mesh';
 import { toStep } from '../src/geometry/step';
-import { cutoutFromPreset, defaultConfig, makeDivider, makeVent } from '../src/model/defaults';
+import { cutoutFromPreset, defaultConfig, makeBoard, makeDivider, makeVent } from '../src/model/defaults';
 import type { Config, LidType } from '../src/model/types';
 
 const require = createRequire(import.meta.url);
@@ -74,7 +74,7 @@ describe('STEP export', () => {
     cfg.vents.push(makeVent({ face: 'lid', pattern: 'hex', size: 3, cols: 4, rows: 3, u: 20 }));
     cfg.dividers.push(makeDivider({ axis: 'y', position: 20, height: 10 }));
     cfg.extras.gasket.enabled = true;
-    cfg.pcb.board = 'rpi-zero';
+    cfg.pcb.boards.push(makeBoard('rpi-zero'));
     checkStep(cfg, true);
   });
 });

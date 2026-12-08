@@ -36,9 +36,10 @@ export interface ExtraPart {
   color: string;
   /**
    * How the preview positions the part: 'lid' moves with the lid, 'between'
-   * sits between base and lid (gasket), 'aside' is already placed beside the box.
+   * sits between base and lid (gasket), 'aside' is already placed beside the box,
+   * 'pin' is the hinge pin (moves with the lid, set apart from it when the parts are separated).
    */
   place: PartPlace;
 }
 
-export type PartPlace = 'lid' | 'between' | 'aside';
+export type PartPlace = 'lid' | 'between' | 'aside' | 'pin';

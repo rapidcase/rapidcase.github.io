@@ -9,6 +9,7 @@ import { exportParts } from '../state/geometry';
 import { notify } from '../state/toast';
 import { downloadBlob } from '../lib/download';
 import { Segmented } from './controls';
+import { ALL_PARTS } from '../model/parts';
 
 export type ExportFormat = 'stl' | 'step';
 
@@ -36,6 +37,12 @@ export function ExportDialog({
     dialogRef.current?.querySelector<HTMLElement>('button.primary')?.focus();
     return () => window.removeEventListener('keydown', onKey);
   }, [busy, onClose]);
+
+  // Every possible part; those this design doesn't have are shown but can't be ticked.
+  const listed = [...ALL_PARTS, ...parts.filter((p) => !ALL_PARTS.some((a) => a.name === p.name))].map((p) => ({
+    name: p.name,
+    label: parts.find((q) => q.name === p.name)?.label ?? p.label,
+  }));
 
   const toggle = (name: string, on: boolean) => setSelected((s) => (on ? [...s, name] : s.filter((n) => n !== name)));
 
@@ -81,12 +88,15 @@ export function ExportDialog({
         <div className="field field-wide">
           <span className="field-label">Parts</span>
           <div className="modal-parts">
-            {parts.map((p) => (
-              <label key={p.name} className="toggle">
-                <input type="checkbox" checked={selected.includes(p.name)} onChange={(e) => toggle(p.name, e.target.checked)} />
-                <span>{p.label}</span>
-              </label>
-            ))}
+            {listed.map((p) => {
+              const present = parts.some((q) => q.name === p.name);
+              return (
+                <label key={p.name} className={`toggle${present ? '' : ' disabled'}`} title={present ? undefined : 'Not in this design'}>
+                  <input type="checkbox" disabled={!present} checked={present && selected.includes(p.name)} onChange={(e) => toggle(p.name, e.target.checked)} />
+                  <span>{p.label}</span>
+                </label>
+              );
+            })}
           </div>
         </div>
 

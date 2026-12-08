@@ -88,7 +88,7 @@ function AddCutout() {
         else if (v === 'custom-rect') add(makeCutout({ face: 'front', shape: 'rect', label: 'Rectangular cutout' }));
         else {
           const preset = findCutoutPreset(v);
-          const panel = preset && preset.group !== 'Ports';
+          const panel = preset && preset.group !== 'Ports' && preset.group !== 'Cable glands';
           add(cutoutFromPreset(v, 'front', panel ? 'panel' : 'hole'));
         }
       }}
@@ -106,9 +106,6 @@ export function HolesSection() {
         <CutoutCard key={c.id} c={c} index={i} />
       ))}
       <AddCutout />
-      <div className="field-hint">
-        Positions are offsets from the centre of the face, as seen from outside. Port and panel sizes are typical values: check them against your part's datasheet.
-      </div>
     </Section>
   );
 }

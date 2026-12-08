@@ -13,7 +13,8 @@ export interface Prefs {
   open: Record<string, boolean>;
   showBase: boolean;
   showLid: boolean;
-  showExtras: boolean;
+  /** Names of extra parts (hinge pin, gasket, test print) hidden in the preview. */
+  hiddenParts: string[];
   showBoard: boolean;
   showFaces: boolean;
   layout: Layout;
@@ -32,7 +33,7 @@ const DEFAULTS: Prefs = {
   open: { enclosure: true },
   showBase: true,
   showLid: true,
-  showExtras: true,
+  hiddenParts: [],
   showBoard: true,
   showFaces: false,
   layout: 'assembled',
@@ -54,6 +55,7 @@ function load(): Prefs {
       layout: pick(p.layout, ['assembled', 'exploded', 'side'], p.explode ? 'exploded' : 'assembled'),
       snap: pick(p.snap, ['vertex', 'face', 'center'], 'vertex'),
       open: { ...DEFAULTS.open, ...(p.open || {}) },
+      hiddenParts: Array.isArray(p.hiddenParts) ? p.hiddenParts.filter((n: unknown) => typeof n === 'string') : [],
     };
   } catch {
     return DEFAULTS;

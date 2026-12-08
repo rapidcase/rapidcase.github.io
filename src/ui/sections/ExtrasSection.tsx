@@ -19,7 +19,7 @@ function MarkCard({ m, index }: { m: Mark; index: number }) {
     >
       {m.kind === 'text' && (
         <>
-          <TextField label="Text" value={m.text} multiline onChange={(v) => set({ text: v })} hint="New line for a second row." />
+          <TextField label="Text" value={m.text} multiline onChange={(v) => set({ text: v })} />
           <SelectField label="Font" value={m.font} options={FONTS.map((f) => ({ value: f.id, label: f.label }))} onChange={(v) => set({ font: v })} />
         </>
       )}
@@ -89,9 +89,6 @@ export function MarksSection() {
           }}
         />
       </div>
-      <div className="field-hint">
-        Fonts are open source (OFL / Apache) and bundled. Use letters at least 4 mm tall and 0.6 mm deep for clean prints. SVG logos use filled shapes; convert strokes and text to paths first.
-      </div>
     </Section>
   );
 }
@@ -123,6 +120,12 @@ function ZipTieCard({ z, index }: { z: ZipTie; index: number }) {
   );
 }
 
+/** Which side of the box a LiPo pouch's wires point to, from its direction and lead end. */
+function wireSide(b: Battery): 'left' | 'right' | 'front' | 'back' {
+  if (b.rotation === 90) return b.pouch.leadEnd === 1 ? 'back' : 'front';
+  return b.pouch.leadEnd === 1 ? 'right' : 'left';
+}
+
 function BatteryCard({ b, index }: { b: Battery; index: number }) {
   const set = (patch: Partial<Battery>) => updateItem<Battery>('extras.batteries', b.id, patch);
   return (
@@ -133,15 +136,54 @@ function BatteryCard({ b, index }: { b: Battery; index: number }) {
         <NumberField label="X" value={b.x} min={-1000} max={1000} onChange={(v) => set({ x: v })} />
         <NumberField label="Y" value={b.y} min={-1000} max={1000} onChange={(v) => set({ y: v })} />
       </Grid>
-      <Segmented
-        label="Cells lie along"
-        value={b.rotation}
-        onChange={(v) => set({ rotation: v })}
-        options={[
-          { value: 0, label: 'Length' },
-          { value: 90, label: 'Width' },
-        ]}
-      />
+      {b.type === 'LiPo' && (
+        <>
+          <Grid cols={3}>
+            <NumberField label="Cell length" value={b.pouch.length} min={5} max={300} onChange={(v) => set({ pouch: { ...b.pouch, length: v } })} />
+            <NumberField label="Cell width" value={b.pouch.width} min={5} max={300} onChange={(v) => set({ pouch: { ...b.pouch, width: v } })} />
+            <NumberField label="Thickness" value={b.pouch.thickness} min={1} max={30} onChange={(v) => set({ pouch: { ...b.pouch, thickness: v } })} />
+          </Grid>
+          {/* One choice sets both the cells' direction and the wall with the wire opening. */}
+          <SelectField
+            label="Wires point to the"
+            value={wireSide(b)}
+            onChange={(v) => set({ rotation: v === 'left' || v === 'right' ? 0 : 90, pouch: { ...b.pouch, leadEnd: v === 'right' || v === 'back' ? 1 : -1 } })}
+            options={[
+              { value: 'left', label: 'Left' },
+              { value: 'right', label: 'Right' },
+              { value: 'front', label: 'Front' },
+              { value: 'back', label: 'Back' },
+            ]}
+          />
+          <Grid>
+            <NumberField
+              label="Wire opening width"
+              value={b.pouch.leadWidth}
+              min={1}
+              max={300}
+              onChange={(v) => set({ pouch: { ...b.pouch, leadWidth: v } })}
+            />
+            <NumberField
+              label="Wire opening offset"
+              value={b.pouch.leadOffset}
+              min={-300}
+              max={300}
+              onChange={(v) => set({ pouch: { ...b.pouch, leadOffset: v } })}
+            />
+          </Grid>
+        </>
+      )}
+      {b.type !== 'LiPo' && (
+        <Segmented
+          label="Cells lie along"
+          value={b.rotation}
+          onChange={(v) => set({ rotation: v })}
+          options={[
+            { value: 0, label: 'Length' },
+            { value: 90, label: 'Width' },
+          ]}
+        />
+      )}
     </ItemCard>
   );
 }
@@ -188,7 +230,6 @@ export function SealSection() {
             <NumberField label="Groove depth" value={g.depth} min={0.4} max={10} onChange={(v) => setPath('extras.gasket.depth', v)} />
             <NumberField label="Squeeze" value={g.squeeze} min={0} max={3} onChange={(v) => setPath('extras.gasket.squeeze', v)} hint="Above wall top" />
           </Grid>
-          <div className="field-hint">A matching gasket is exported as its own part. Print it in TPU (or another flexible filament).</div>
         </>
       )}
     </Section>

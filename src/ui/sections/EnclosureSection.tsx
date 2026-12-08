@@ -73,12 +73,11 @@ export function CornersSection() {
   const { units } = usePrefs();
   return (
     <Section id="corners" title="Corners & edges" summary={`R ${formatLength(b.cornerRadius, units)}`}>
-      <NumberField label="Corner radius" value={b.cornerRadius} min={0} max={200} onChange={(v) => setPath('box.cornerRadius', v)} hint="Rounds the vertical corners." />
+      <NumberField label="Corner radius" value={b.cornerRadius} min={0} max={200} onChange={(v) => setPath('box.cornerRadius', v)} />
       <Grid>
         <NumberField label="Bottom chamfer" value={b.chamferBottom} min={0} max={20} onChange={(v) => setPath('box.chamferBottom', v)} />
         <NumberField label="Top chamfer" value={b.chamferTop} min={0} max={20} onChange={(v) => setPath('box.chamferTop', v)} />
       </Grid>
-      <div className="field-hint">A small bottom chamfer (0.4–0.6 mm) hides elephant's foot on the first layer.</div>
     </Section>
   );
 }

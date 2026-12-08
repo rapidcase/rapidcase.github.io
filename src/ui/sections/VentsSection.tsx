@@ -66,7 +66,6 @@ export function VentsSection() {
           + Hex pattern
         </button>
       </div>
-      <div className="field-hint">The pattern is centred on the position, measured from the face centre.</div>
     </Section>
   );
 }

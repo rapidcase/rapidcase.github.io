@@ -1,7 +1,7 @@
 // The design configuration. Every length is stored in millimetres, whatever
 // unit the interface displays, so switching units never changes a value.
 
-export const CONFIG_VERSION = 1;
+export const CONFIG_VERSION = 2;
 
 export type Units = 'mm' | 'in';
 export type Face = 'front' | 'back' | 'left' | 'right' | 'lid' | 'bottom';
@@ -29,6 +29,8 @@ export interface LidSettings {
   type: LidType;
   // Screw-on
   screwHead: 'countersunk' | 'counterbore' | 'flat';
+  /** Nut traps for lid screws: at the bottom of the base, or near the top of the post (short screws). */
+  nutPosition: 'bottom' | 'top';
   // Alignment lip (screw-on and hinged; always present on snap-fit)
   lip: boolean;
   lipHeight: number;
@@ -36,6 +38,12 @@ export interface LidSettings {
   // Snap-fit
   snapCount: number;
   snapEnds: boolean;
+  /** Pry slot: a notch in a wall top for levering the lid off (snap-fit). */
+  snapPrySlot: boolean;
+  snapPryFace: SideFace;
+  /** Pry slot size (snap-fit and hinged lids). */
+  pryWidth: number;
+  pryDepth: number;
   snapDepth: number;
   snapLength: number;
   // Sliding
@@ -51,6 +59,12 @@ export interface LidSettings {
   knuckleDiameter: number;
   pinDiameter: number;
   exportPin: boolean;
+  /** Hinged lid clicks shut: a bump on the front of the lip snaps into the front wall. */
+  hingeClick: boolean;
+  /** Number of click-shut snaps along the front (split either side of a pry slot). */
+  hingeClickCount: number;
+  /** Hinged lid pry slot, in the front wall (opposite the hinge). */
+  hingePrySlot: boolean;
 }
 
 export interface Fastener {
@@ -60,7 +74,6 @@ export interface Fastener {
 
 export interface FasteningSettings {
   lid: Fastener;
-  pcb: Fastener;
 }
 
 /** A hole or cutout on one face. u/v are measured from the face centre, as seen from outside. */
@@ -107,19 +120,31 @@ export interface Standoff {
   y: number;
   height: number;
   diameter: number;
+  screw: Fastener;
 }
 
-export interface PcbSettings {
-  board: string; // board preset id or 'none'
+/** One board preset placed in the enclosure. */
+export interface PlacedBoard {
+  id: string;
+  /** Board preset id from data/boards.ts. */
+  preset: string;
+  /** Centre of the board, from the centre of the box. */
   x: number;
   y: number;
   rotation: Rotation;
   standoffHeight: number;
   standoffDiameter: number;
+  /** Screws for this board's standoffs. */
+  screw: Fastener;
   pcbThickness: number;
   disabledPorts: string[];
+}
+
+export interface PcbSettings {
+  boards: PlacedBoard[];
+  /** Show the boards in the preview. */
   showBoard: boolean;
-  /** Also export a thin test plate carrying just the standoffs, to check the board fits. */
+  /** Also export a thin test plate carrying just the standoffs, to check the boards fit. */
   testPrint: boolean;
   standoffs: Standoff[];
 }
@@ -208,7 +233,7 @@ export interface ZipTie {
   depth: number;
 }
 
-export type BatteryType = 'AA' | 'AAA' | '18650' | '9V' | 'CR2032';
+export type BatteryType = 'AA' | 'AAA' | '18650' | '9V' | 'CR2032' | 'LiPo';
 
 export interface Battery {
   id: string;
@@ -217,6 +242,18 @@ export interface Battery {
   x: number;
   y: number;
   rotation: 0 | 90;
+  /** Size of a LiPo pouch cell (used when type is 'LiPo'). */
+  pouch: {
+    length: number;
+    width: number;
+    thickness: number;
+    /** Which end wall has the gap for the wires (+1 or -1 along the cells' length). */
+    leadEnd: 1 | -1;
+    /** Position of the wire gap along that end wall, from its centre. */
+    leadOffset: number;
+    /** Width of the wire gap. */
+    leadWidth: number;
+  };
 }
 
 export interface ExtrasSettings {

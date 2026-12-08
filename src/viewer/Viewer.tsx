@@ -4,6 +4,7 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { PreviewPart } from '../geometry/protocol';
 import { measure, snapHit, type MeasureResult, type Pick, type SnapMode } from './measure';
 
@@ -18,7 +19,8 @@ export interface MeasureState {
 
 export interface ViewerProps {
   parts: PreviewPart[] | null;
-  show: { base: boolean; lid: boolean; extras: boolean; board: boolean };
+  /** hidden: names of extra parts switched off in the preview. */
+  show: { base: boolean; lid: boolean; hidden: string[]; board: boolean };
   layout: Layout;
   theme: Theme;
   /** Increment to reset the camera. */
@@ -173,12 +175,31 @@ function viewFrom(r: SceneRefs, dir: THREE.Vector3) {
   r.controls.update();
 }
 
-function makeGrid(theme: Theme): THREE.GridHelper {
+const GRID_MIN = 400;
+
+function makeGrid(theme: Theme, size = GRID_MIN): THREE.GridHelper {
   const t = THEMES[theme];
-  const grid = new THREE.GridHelper(400, 40, t.grid1, t.grid2);
+  // 10 mm squares, coarser on very large grids so the line count stays reasonable.
+  const cell = [10, 20, 50, 100, 200].find((c) => size / c <= 200) ?? 500;
+  const grid = new THREE.GridHelper(size, Math.round(size / cell), t.grid1, t.grid2);
   grid.rotation.x = Math.PI / 2;
   (grid.material as THREE.Material).depthWrite = false;
+  grid.userData.size = size;
   return grid;
+}
+
+/** Grow (or shrink) the ground grid so it always extends past every part, wherever it is placed. */
+function fitGrid(r: SceneRefs, theme: Theme) {
+  const box = new THREE.Box3();
+  r.group.children.forEach((c) => box.expandByObject(c));
+  const reach = box.isEmpty() ? 0 : Math.max(Math.abs(box.min.x), box.max.x, Math.abs(box.min.y), box.max.y);
+  // Leave a margin of at least 60 mm and round up to 100 mm steps so small edits don't resize it.
+  const size = Math.max(GRID_MIN, Math.ceil(((reach + 60) * 2) / 100) * 100);
+  if (r.grid.userData.size === size) return;
+  r.scene.remove(r.grid);
+  disposeObject(r.grid);
+  r.grid = makeGrid(theme, size);
+  r.scene.add(r.grid);
 }
 
 /** On-screen height of face labels (fraction of the view); constant whatever the zoom. */
@@ -552,7 +573,7 @@ export function Viewer(props: ViewerProps) {
       const ghost = p.role === 'ghost';
       const mat = new THREE.MeshStandardMaterial({
         color: p.color,
-        flatShading: true,
+        flatShading: ghost,
         roughness: 0.75,
         metalness: 0.0,
         transparent: ghost,
@@ -562,9 +583,14 @@ export function Viewer(props: ViewerProps) {
         polygonOffsetFactor: 1,
         polygonOffsetUnits: 1,
       });
+      // Children: [0] the indexed mesh (used for picking and sizes), [1] the shaded
+      // mesh, [2] the edge lines. Curved surfaces are shaded smooth (normals are
+      // shared across facets meeting at under 25°); sharp edges stay crisp.
       const obj = new THREE.Group();
-      obj.add(new THREE.Mesh(geom, mat));
-      if (!ghost) {
+      if (ghost) obj.add(new THREE.Mesh(geom, mat));
+      else {
+        obj.add(new THREE.Mesh(geom, new THREE.MeshBasicMaterial({ visible: false })));
+        obj.add(new THREE.Mesh(toCreasedNormals(geom, (25 * Math.PI) / 180), mat));
         obj.add(
           new THREE.LineSegments(
             new THREE.EdgesGeometry(geom, 28),
@@ -584,6 +610,7 @@ export function Viewer(props: ViewerProps) {
       buildPlaneAxes(r.axes, Math.max(Math.abs(bb.min.x), bb.max.x, Math.abs(bb.min.y), bb.max.y) + 15);
     }
     applyLayout(r, show, layout, height);
+    fitGrid(r, live.current.theme);
     clearPicks();
     if (!r.fitted) {
       fitCamera(r);
@@ -593,7 +620,10 @@ export function Viewer(props: ViewerProps) {
   }, [parts]);
 
   useEffect(() => {
-    if (refs.current) applyLayout(refs.current, show, layout, height);
+    if (refs.current) {
+      applyLayout(refs.current, show, layout, height);
+      fitGrid(refs.current, live.current.theme);
+    }
   }, [show, layout, height]);
 
   // Refit when the layout changes, since the side-by-side view is wider.
@@ -632,10 +662,10 @@ export function Viewer(props: ViewerProps) {
     r.renderer.setClearColor(t.bg);
     r.scene.remove(r.grid);
     disposeObject(r.grid);
-    r.grid = makeGrid(theme);
+    r.grid = makeGrid(theme, r.grid.userData.size);
     r.scene.add(r.grid);
     r.meshes.forEach((g) => {
-      const lines = g.children[1] as THREE.LineSegments | undefined;
+      const lines = g.children[2] as THREE.LineSegments | undefined;
       if (lines) {
         const m = lines.material as THREE.LineBasicMaterial;
         m.color.setHex(t.edge);
@@ -694,6 +724,9 @@ function drawMarks(r: SceneRefs, p: { a: Pick | null; b: Pick | null }, result: 
   }
 }
 
+/** Space between the hinge pin and the lid when the parts are shown apart. */
+const PIN_GAP = 4;
+
 function applyLayout(r: SceneRefs, show: ViewerProps['show'], layout: Layout, height: number) {
   const lift = layout === 'exploded' ? Math.max(15, height * 0.6) : 0;
   const base = r.meshes.get('base');
@@ -701,14 +734,20 @@ function applyLayout(r: SceneRefs, show: ViewerProps['show'], layout: Layout, he
   const lid = r.meshes.get('lid');
   const lidBox = lid ? (lid.children[0] as THREE.Mesh).geometry.boundingBox! : null;
   const gap = 12;
-  r.meshes.forEach((o) => {
+  r.meshes.forEach((o, name) => {
     const { role, place } = o.userData as { role: string; place: string | null };
-    const withLid = role === 'lid' || place === 'lid';
-    o.visible = role === 'base' ? show.base : role === 'lid' ? show.lid : role === 'ghost' ? show.board : withLid ? show.lid && show.extras : show.extras;
+    const withLid = role === 'lid' || place === 'lid' || place === 'pin';
+    o.visible = role === 'base' ? show.base : role === 'lid' ? show.lid : role === 'ghost' ? show.board : !show.hidden.includes(name);
     o.position.set(0, 0, 0);
     o.rotation.set(0, 0, 0);
+    const pinBox = place === 'pin' ? (o.children[0] as THREE.Mesh).geometry.boundingBox! : null;
     if (layout === 'side') {
-      if (withLid && lidBox) {
+      if (pinBox && lidBox) {
+        // Hinge pin lying on the bed just beyond the lid's hinge edge (the lid is flipped, so that edge faces -Y).
+        const lidY = (baseBox.min.y + baseBox.max.y) / 2 + (lidBox.min.y + lidBox.max.y) / 2;
+        const pinW = pinBox.max.y - pinBox.min.y;
+        o.position.set(baseBox.max.x + gap - lidBox.min.x, lidY - lidBox.max.y - PIN_GAP - pinW - pinBox.min.y, -pinBox.min.z);
+      } else if (withLid && lidBox) {
         // Lid upside down (as printed) to the right of the base.
         o.rotation.x = Math.PI;
         o.position.set(baseBox.max.x + gap - lidBox.min.x, (baseBox.min.y + baseBox.max.y) / 2 + (lidBox.min.y + lidBox.max.y) / 2, lidBox.max.z);
@@ -716,6 +755,9 @@ function applyLayout(r: SceneRefs, show: ViewerProps['show'], layout: Layout, he
         const gb = (o.children[0] as THREE.Mesh).geometry.boundingBox!;
         o.position.set(baseBox.min.x - gap - gb.max.x, 0, -gb.min.z);
       }
+    } else if (pinBox && lidBox && layout === 'exploded') {
+      // Lifted with the lid and pulled out past the hinge knuckles.
+      o.position.set(0, lidBox.max.y + PIN_GAP - pinBox.min.y, lift);
     } else if (withLid) o.position.z = lift;
     else if (place === 'between') o.position.z = lift * 0.45;
   });

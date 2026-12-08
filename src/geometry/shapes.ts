@@ -6,10 +6,10 @@ import { ARC_SEGMENT_LENGTH } from './constants';
 export type Vec2 = [number, number];
 export type Vec3 = [number, number, number];
 
-/** Number of segments for a circle of radius r. */
+/** Number of segments for a circle of radius r: fine enough that curves print and render smooth. */
 export function segs(r: number): number {
   const n = Math.ceil((2 * Math.PI * Math.max(r, 0.1)) / ARC_SEGMENT_LENGTH);
-  return Math.max(12, Math.min(96, Math.ceil(n / 4) * 4));
+  return Math.max(32, Math.min(192, Math.ceil(n / 4) * 4));
 }
 
 export const BIG = 10000;
@@ -74,17 +74,17 @@ export function cone(d0: number, d1: number, x: number, y: number, z0: number, z
 }
 
 /** Cylinder along the X axis, centred at (cx, y, z), length len. */
-export function cylX(d: number, cx: number, y: number, z: number, len: number): Manifold {
+export function cylX(d: number, cx: number, y: number, z: number, len: number, n?: number): Manifold {
   return M()
-    .Manifold.cylinder(len, d / 2, d / 2, segs(d / 2), true)
+    .Manifold.cylinder(len, d / 2, d / 2, n ?? segs(d / 2), true)
     .rotate([0, 90, 0])
     .translate([cx, y, z]);
 }
 
 /** Cylinder along the Y axis, centred at (x, cy, z), length len. */
-export function cylY(d: number, x: number, cy: number, z: number, len: number): Manifold {
+export function cylY(d: number, x: number, cy: number, z: number, len: number, n?: number): Manifold {
   return M()
-    .Manifold.cylinder(len, d / 2, d / 2, segs(d / 2), true)
+    .Manifold.cylinder(len, d / 2, d / 2, n ?? segs(d / 2), true)
     .rotate([90, 0, 0])
     .translate([x, cy, z]);
 }

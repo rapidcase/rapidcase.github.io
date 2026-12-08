@@ -1,5 +1,6 @@
 import { DEFAULT_CLEARANCE, PCB_THICKNESS } from '../geometry/constants';
 import { findCutoutPreset } from '../data/cutoutPresets';
+import { findBoard } from '../data/boards';
 import { DEFAULT_FONT } from '../data/fonts';
 import {
   CONFIG_VERSION,
@@ -10,6 +11,7 @@ import {
   type Divider,
   type Face,
   type Mark,
+  type PlacedBoard,
   type Standoff,
   type Vent,
   type ZipTie,
@@ -72,8 +74,25 @@ export function makeVent(partial: Partial<Vent> = {}): Vent {
   };
 }
 
+export function makeBoard(preset: string, partial: Partial<PlacedBoard> = {}): PlacedBoard {
+  const b = findBoard(preset);
+  return {
+    id: newId('p'),
+    preset,
+    x: 0,
+    y: 0,
+    rotation: 0,
+    standoffHeight: b?.standoffHeight ?? 5,
+    standoffDiameter: 6,
+    screw: { type: 'selftap', size: b?.screw ?? 'M3' },
+    pcbThickness: PCB_THICKNESS,
+    disabledPorts: [],
+    ...partial,
+  };
+}
+
 export function makeStandoff(partial: Partial<Standoff> = {}): Standoff {
-  return { id: newId('s'), x: 0, y: 0, height: 5, diameter: 6, ...partial };
+  return { id: newId('s'), x: 0, y: 0, height: 5, diameter: 6, screw: { type: 'selftap', size: 'M3' }, ...partial };
 }
 
 export function makeDivider(partial: Partial<Divider> = {}): Divider {
@@ -104,7 +123,7 @@ export function makeZipTie(partial: Partial<ZipTie> = {}): ZipTie {
 }
 
 export function makeBattery(type: BatteryType = 'AA', partial: Partial<Battery> = {}): Battery {
-  return { id: newId('b'), type, count: 2, x: 0, y: 0, rotation: 0, ...partial };
+  return { id: newId('b'), type, count: 2, x: 0, y: 0, rotation: 0, pouch: { length: 50, width: 34, thickness: 5, leadEnd: 1, leadOffset: 0, leadWidth: 10 }, ...partial };
 }
 
 /** The design shown on first load and after "New design". */
@@ -126,11 +145,16 @@ export function defaultConfig(): Config {
     lid: {
       type: 'screw',
       screwHead: 'countersunk',
+      nutPosition: 'bottom',
       lip: true,
       lipHeight: 4,
       lipThickness: 1.2,
       snapCount: 2,
       snapEnds: true,
+      snapPrySlot: false,
+      snapPryFace: 'front',
+      pryWidth: 10,
+      pryDepth: 1.5,
       snapDepth: 0.6,
       snapLength: 8,
       slideEnd: 'right',
@@ -142,22 +166,17 @@ export function defaultConfig(): Config {
       knuckleDiameter: 6,
       pinDiameter: 1.75,
       exportPin: false,
+      hingeClick: false,
+      hingeClickCount: 1,
+      hingePrySlot: false,
     },
     fastening: {
       lid: { type: 'selftap', size: 'M3' },
-      pcb: { type: 'selftap', size: 'M3' },
     },
     cutouts: [cutoutFromPreset('usb-c', 'front', 'hole')],
     vents: [],
     pcb: {
-      board: 'none',
-      x: 0,
-      y: 0,
-      rotation: 0,
-      standoffHeight: 5,
-      standoffDiameter: 6,
-      pcbThickness: PCB_THICKNESS,
-      disabledPorts: [],
+      boards: [],
       showBoard: true,
       testPrint: false,
       standoffs: [],

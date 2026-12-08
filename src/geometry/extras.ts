@@ -129,6 +129,37 @@ export function addBatteries(ctx: BuildContext): void {
       inner = union2D(holes)!;
       frame = union2D(rings)!.subtract(inner);
       height = spec.height + 0.8;
+    } else if (spec.shape === 'pouch') {
+      // LiPo pouch cells side by side in a shallow tray, with a gap in one end
+      // wall for the leads. Pouches swell, so leave the tray open on top.
+      const pl = Math.max(5, bat.pouch.length);
+      const pw = Math.max(5, bat.pouch.width);
+      const pt = Math.max(1, bat.pouch.thickness);
+      const iw = n * (pw + 0.6) + 0.4;
+      const il = pl + 1;
+      inner = rect(-il / 2, -iw / 2, il / 2, iw / 2);
+      // Gap for the wires, at the chosen end and position along that wall.
+      const gapHalf = Math.min(Math.max(1, bat.pouch.leadWidth) / 2, iw / 2);
+      if (bat.pouch.leadWidth / 2 > iw / 2 + 1e-6) warnings.push(`Battery compartment #${i + 1}: the wire opening is as wide as the end wall.`);
+      const maxOff = Math.max(0, iw / 2 - gapHalf - 0.5);
+      if (Math.abs(bat.pouch.leadOffset) > maxOff + 1e-6) warnings.push(`Battery compartment #${i + 1}: the wire opening was moved back onto the end wall.`);
+      // Positive offset moves the opening towards the back (left/right walls) or the right (front/back walls).
+      const wanted = bat.rotation === 90 ? -bat.pouch.leadOffset : bat.pouch.leadOffset;
+      const off = Math.max(-maxOff, Math.min(maxOff, wanted));
+      const ex = bat.pouch.leadEnd === -1 ? -1 : 1;
+      const xa = ex * (il / 2 - 0.1);
+      const xb = ex * (il / 2 + wall + 1);
+      const lead = rect(Math.min(xa, xb), off - gapHalf, Math.max(xa, xb), off + gapHalf);
+      frame = rrect(il + 2 * wall, iw + 2 * wall, 1).subtract(inner).subtract(lead);
+      height = Math.max(3, pt * 0.8);
+      if (n > 1) {
+        const r: CrossSection[] = [];
+        for (let k = 1; k < n; k++) {
+          const y = -iw / 2 + k * (pw + 0.6) + 0.2;
+          r.push(rect(-il / 2 + 4, y - 0.5, il / 2 - 4, y + 0.5));
+        }
+        ribs = union2D(r);
+      }
     } else {
       const cellW = spec.shape === 'cylinder' ? spec.diameter : spec.width;
       const iw = n * (cellW + 0.5) + 0.5;

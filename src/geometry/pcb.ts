@@ -1,7 +1,7 @@
 // PCB standoffs, board presets (standoffs, corner guides, port cutouts, board
 // preview) and internal dividers.
 
-import type { Config } from '../model/types';
+import type { Fastener, PlacedBoard } from '../model/types';
 import { findBoard, type BoardPreset } from '../data/boards';
 import { findCutoutPreset } from '../data/cutoutPresets';
 import { SCREWS, bossHoleDiameter, minBossDiameter } from '../data/fasteners';
@@ -13,25 +13,24 @@ import { boardHalfExtents, boardPortPlacements, boardToWorld } from './boardMath
 import { addOneCutout } from './cutouts';
 import { box, circle, cyl, hexagon, prism, rect, subtractAll, union, union2D } from './shapes';
 
-function placeBoard2D(cfg: Config, b: BoardPreset, cs: CrossSection): CrossSection {
-  return cs.translate([-b.length / 2, -b.width / 2]).rotate(cfg.pcb.rotation).translate([cfg.pcb.x, cfg.pcb.y]);
+function placeBoard2D(pl: PlacedBoard, b: BoardPreset, cs: CrossSection): CrossSection {
+  return cs.translate([-b.length / 2, -b.width / 2]).rotate(pl.rotation).translate([pl.x, pl.y]);
 }
 
 /** Board supports described independently of where they are built (box floor or test plate). */
 interface Mounts {
-  standoffs: { x: number; y: number; h: number; outer: number }[];
+  standoffs: { x: number; y: number; h: number; outer: number; screw: Fastener }[];
   /** 2D shapes with heights above the floor (corner guides and ledges). */
   blocks: { cs: CrossSection; h: number }[];
 }
 
 /** Build the supports on a floor whose top is at `floorZ`. */
-function buildMounts(ctx: BuildContext, m: Mounts, floorZ: number): { solids: Manifold[]; holes: Manifold[] } {
-  const f = ctx.cfg.fastening.pcb;
-  const s = SCREWS[f.size];
-  const holeD = bossHoleDiameter(f.type, f.size);
+function buildMounts(m: Mounts, floorZ: number): { solids: Manifold[]; holes: Manifold[] } {
   const solids: Manifold[] = [];
   const holes: Manifold[] = [];
-  for (const { x, y, h, outer } of m.standoffs) {
+  for (const { x, y, h, outer, screw: f } of m.standoffs) {
+    const s = SCREWS[f.size];
+    const holeD = bossHoleDiameter(f.type, f.size);
     const top = floorZ + h;
     solids.push(cyl(outer, x, y, floorZ - 0.01, top));
     if (f.type === 'selftap') holes.push(cyl(holeD, x, y, Math.max(floorZ + 0.6, top - 12), top + 1));
@@ -64,7 +63,7 @@ function addTestPrint(ctx: BuildContext, m: Mounts): void {
   // Keep a rim around the edge and pads under the supports; open the middle to save filament.
   const ring = outline.subtract(outline.offset(-6, 'Round'));
   const pads = union2D([ring, footprint, ...connectors(m, rim)])!;
-  const { solids, holes } = buildMounts(ctx, m, plateT);
+  const { solids, holes } = buildMounts(m, plateT);
   const part = subtractAll(union([prism(pads.intersect(outline), 0, plateT), ...solids])!, holes);
   const b = outline.bounds();
   const flange = cfg.mounting.flanges.enabled && cfg.mounting.flanges.sides === 'sides' ? cfg.mounting.flanges.width : 0;
@@ -75,9 +74,12 @@ function addTestPrint(ctx: BuildContext, m: Mounts): void {
 /** Thin ribs from every support to the centre, so open-frame test plates stay in one piece. */
 function connectors(m: Mounts, rim: number): CrossSection[] {
   const pts = m.standoffs.map((so) => [so.x, so.y] as [number, number]);
+  // A block can be several separate pieces (corner guides): reach each one, not the empty middle between them.
   for (const b of m.blocks) {
-    const bb = b.cs.bounds();
-    pts.push([(bb.min[0] + bb.max[0]) / 2, (bb.min[1] + bb.max[1]) / 2]);
+    for (const piece of b.cs.decompose()) {
+      const bb = piece.bounds();
+      pts.push([(bb.min[0] + bb.max[0]) / 2, (bb.min[1] + bb.max[1]) / 2]);
+    }
   }
   if (pts.length < 2) return [];
   const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length;
@@ -88,10 +90,7 @@ function connectors(m: Mounts, rim: number): CrossSection[] {
 export function addPcb(ctx: BuildContext): void {
   const { d, cfg, warnings } = ctx;
   const p = cfg.pcb;
-  const f = cfg.fastening.pcb;
-  const minD = minBossDiameter(f.type, f.size);
-  const s = SCREWS[f.size];
-  let enlarged = false;
+  const what = (f: Fastener) => `${f.size} ${f.type === 'insert' ? 'inserts' : f.type === 'nut' ? 'nut traps' : 'screws'}`;
 
   const mounts: Mounts = { standoffs: [], blocks: [] };
   const standoffTooTall = (h: number) => d.floor + h > d.Hb - d.c;
@@ -103,32 +102,42 @@ export function addPcb(ctx: BuildContext): void {
     }
     if (standoffTooTall(so.height)) warnings.push(`Standoff #${i + 1} is taller than the inside and was cut short.`);
     if (Math.abs(so.x) > d.iL / 2 || Math.abs(so.y) > d.iW / 2) warnings.push(`Standoff #${i + 1} is outside the box.`);
-    if (so.diameter < minD) enlarged = true;
-    if (f.type === 'insert' && so.height < s.insertDepth + 1) warnings.push(`Standoff #${i + 1} is too short for a heat-set insert.`);
-    mounts.standoffs.push({ x: so.x, y: so.y, h: so.height, outer: Math.max(so.diameter, minD) });
+    const f = so.screw;
+    const minD = minBossDiameter(f.type, f.size);
+    if (so.diameter < minD) warnings.push(`Standoff #${i + 1} was widened to ${fmt(minD)} to fit ${what(f)}.`);
+    if (f.type === 'insert' && so.height < SCREWS[f.size].insertDepth + 1) warnings.push(`Standoff #${i + 1} is too short for a heat-set insert.`);
+    mounts.standoffs.push({ x: so.x, y: so.y, h: so.height, outer: Math.max(so.diameter, minD), screw: f });
   });
 
-  const b = p.board !== 'none' ? findBoard(p.board) : undefined;
-  if (b) {
-    const h = p.standoffHeight;
-    if (h < 1) warnings.push('Board standoffs must be at least 1 mm tall.');
-    const [hx, hy] = boardHalfExtents(cfg, b);
-    if (Math.abs(p.x) + hx > d.iL / 2 + 0.01 || Math.abs(p.y) + hy > d.iW / 2 + 0.01) {
-      warnings.push(`${b.name} does not fit inside the box at this position.`);
+  // Every placed board: standoffs (or corner guides), port cutouts and a preview.
+  p.boards.forEach((pl, bi) => {
+    const b = findBoard(pl.preset);
+    if (!b) return;
+    // Number boards in messages when the same preset is used more than once.
+    const same = p.boards.filter((o) => o.preset === pl.preset).length > 1;
+    const name = same ? `${b.name} (#${bi + 1})` : b.name;
+    const h = pl.standoffHeight;
+    if (h < 1) warnings.push(`${name}: standoffs must be at least 1 mm tall.`);
+    const [hx, hy] = boardHalfExtents(pl, b);
+    if (Math.abs(pl.x) + hx > d.iL / 2 + 0.01 || Math.abs(pl.y) + hy > d.iW / 2 + 0.01) {
+      warnings.push(`${name} does not fit inside the box at this position.`);
     }
-    const pcbTop = d.floor + h + p.pcbThickness;
-    if (pcbTop > d.Hb - 1) warnings.push(`${b.name} sits above the top of the inside: lower the standoffs or make the box taller.`);
+    const pcbTop = d.floor + h + pl.pcbThickness;
+    if (pcbTop > d.Hb - 1) warnings.push(`${name} sits above the top of the inside: lower the standoffs or make the box taller.`);
 
     if (b.holes.length > 0 && h >= 1) {
-      if (p.standoffDiameter < minD) enlarged = true;
+      const f = pl.screw;
+      const s = SCREWS[f.size];
+      const minD = minBossDiameter(f.type, f.size);
+      if (pl.standoffDiameter < minD) warnings.push(`${name}: standoffs were widened to ${fmt(minD)} to fit ${what(f)}.`);
       const smallest = Math.min(...b.holes.map((hh) => hh.d));
       if (s.clearance - 0.4 > smallest) {
-        warnings.push(`${f.size} screws are too big for the ${fmt(smallest)} holes on the ${b.name}${b.screw && b.screw !== f.size ? `; use ${b.screw}` : ''}.`);
+        warnings.push(`${f.size} screws are too big for the ${fmt(smallest)} holes on the ${name}${b.screw && b.screw !== f.size ? `; use ${b.screw}` : ''}.`);
       }
-      if (f.type === 'insert' && h < s.insertDepth + 1) warnings.push('Board standoffs are too short for heat-set inserts.');
+      if (f.type === 'insert' && h < s.insertDepth + 1) warnings.push(`${name}: standoffs are too short for heat-set inserts.`);
       for (const hole of b.holes) {
-        const [x, y] = boardToWorld(cfg, b, hole.x, hole.y);
-        mounts.standoffs.push({ x, y, h, outer: Math.max(p.standoffDiameter, minD) });
+        const [x, y] = boardToWorld(pl, b, hole.x, hole.y);
+        mounts.standoffs.push({ x, y, h, outer: Math.max(pl.standoffDiameter, minD), screw: f });
       }
     } else if (b.holes.length === 0 && h >= 1) {
       // Corner guides and ledges for boards without mounting holes.
@@ -148,23 +157,23 @@ export function addPcb(ctx: BuildContext): void {
         }
       }
       const outline = rect(-c, -c, b.length + c, b.width + c);
-      const g = placeBoard2D(cfg, b, union2D(guides)!.subtract(outline));
-      const l = placeBoard2D(cfg, b, union2D(ledges)!);
-      mounts.blocks.push({ cs: g, h: h + p.pcbThickness + 1.5 });
+      const g = placeBoard2D(pl, b, union2D(guides)!.subtract(outline));
+      const l = placeBoard2D(pl, b, union2D(ledges)!);
+      mounts.blocks.push({ cs: g, h: h + pl.pcbThickness + 1.5 });
       mounts.blocks.push({ cs: l, h });
     }
 
     // Port cutouts that follow the board.
-    for (const pp of boardPortPlacements(cfg, d, b)) {
-      addOneCutout(ctx, pp.cutout, `${b.name} ${pp.label}`);
-      if (pp.gap > 3) warnings.push(`${b.name} ${pp.label} is ${fmt(pp.gap)} from the ${FACE_LABELS[pp.face].toLowerCase()} wall: move the board closer.`);
+    for (const pp of boardPortPlacements(pl, d, b)) {
+      addOneCutout(ctx, pp.cutout, `${name} ${pp.label}`);
+      if (pp.gap > 3) warnings.push(`${name} ${pp.label} is ${fmt(pp.gap)} from the ${FACE_LABELS[pp.face].toLowerCase()} wall: move the board closer.`);
     }
 
     // Translucent board preview (not exported).
     if (p.showBoard) {
       let plate2D = rect(0, 0, b.length, b.width);
       for (const hole of b.holes) plate2D = plate2D.subtract(circle(hole.d, hole.x, hole.y));
-      const plate = prism(placeBoard2D(cfg, b, plate2D), pcbTop - p.pcbThickness, pcbTop);
+      const plate = prism(placeBoard2D(pl, b, plate2D), pcbTop - pl.pcbThickness, pcbTop);
       const blocks: Manifold[] = [];
       for (const port of b.ports) {
         const pre = findCutoutPreset(port.preset);
@@ -182,16 +191,15 @@ export function addPcb(ctx: BuildContext): void {
                 ? rect(port.pos - pw / 2, -o, port.pos + pw / 2, depth - o)
                 : rect(port.pos - pw / 2, b.width - depth + o, port.pos + pw / 2, b.width + o);
         const zc = pcbTop + port.z;
-        blocks.push(prism(placeBoard2D(cfg, b, r2), zc - ph / 2, zc + ph / 2));
+        blocks.push(prism(placeBoard2D(pl, b, r2), zc - ph / 2, zc + ph / 2));
       }
-      ctx.ghosts.push({ name: 'board', label: b.name, manifold: union([plate, ...blocks])!, color: '#2e9e5b' });
+      ctx.ghosts.push({ name: `board-${pl.id}`, label: name, manifold: union([plate, ...blocks])!, color: '#2e9e5b' });
     }
-  }
-  const built = buildMounts(ctx, mounts, d.floor);
+  });
+  const built = buildMounts(mounts, d.floor);
   ctx.internals.push(...built.solids);
   ctx.baseSub.push(...built.holes);
   if (p.testPrint) addTestPrint(ctx, mounts);
-  if (enlarged) warnings.push(`Standoffs were widened to ${fmt(minD)} to fit ${f.size} ${f.type === 'insert' ? 'inserts' : f.type === 'nut' ? 'nut traps' : 'screws'}.`);
 }
 
 export function addDividers(ctx: BuildContext): void {

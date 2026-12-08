@@ -2,6 +2,7 @@
 
 import { M, type CrossSection, type Manifold } from "./manifold";
 import type { BuildContext } from "./context";
+import type { SideFace } from "../model/types";
 import { UserError, fmt, type Dims } from "./dims";
 import {
   BIG,
@@ -28,6 +29,12 @@ export interface Shells {
   /** Region inside the cavity the lid occupies (internals are cut back from it). */
   keepout: Manifold | null;
 }
+
+/**
+ * Snap bumps and their grooves are 12-sided, as they were before curves were
+ * made finer: crisp facets make these small ridges easy to see and catch well.
+ */
+const SNAP_SIDES = 12;
 
 /** The outer shape of the closed box: rounded corners and chamfered edges. */
 export function envelope(d: Dims): Manifold {
@@ -92,6 +99,30 @@ function checkLip(ctx: BuildContext): void {
     );
   if (cfg.lid.lipThickness * 2 + 2 * d.c > Math.min(d.iL, d.iW) - 2)
     throw new UserError("Lip is too thick for this box size.");
+}
+
+/**
+ * A notch in the top of one wall, under the lid's edge, for a fingernail or a
+ * flat screwdriver to lever the lid open. Centred on the wall.
+ */
+/** Pry slot width after limiting it to the straight part of the wall. */
+function prySlotWidth(d: Dims, face: SideFace, width: number): number {
+  const alongX = face === "front" || face === "back";
+  const wallLen = (alongX ? d.L : d.W) - 2 * Math.max(d.R, d.wall);
+  return Math.min(Math.max(1, width), Math.max(1, wallLen));
+}
+
+function prySlot(ctx: BuildContext, face: SideFace, width: number, depth: number): Manifold {
+  const { d, warnings } = ctx;
+  const w = prySlotWidth(d, face, width);
+  if (width > w + 1e-6) warnings.push(`The pry slot was narrowed to ${fmt(w)} to fit the wall.`);
+  const h = Math.min(Math.max(0.4, depth), d.Hb - d.floor - 1);
+  const z0 = d.Hb - h;
+  const z1 = d.Hb + 1;
+  if (face === "front") return box(-w / 2, w / 2, -d.W / 2 - 1, -d.iW / 2 + 0.01, z0, z1);
+  if (face === "back") return box(-w / 2, w / 2, d.iW / 2 - 0.01, d.W / 2 + 1, z0, z1);
+  if (face === "left") return box(-d.L / 2 - 1, -d.iL / 2 + 0.01, -w / 2, w / 2, z0, z1);
+  return box(d.iL / 2 - 0.01, d.L / 2 + 1, -w / 2, w / 2, z0, z1);
 }
 
 export function buildShells(ctx: BuildContext, env: Manifold): Shells {
@@ -167,6 +198,21 @@ function screwLid(ctx: BuildContext, env: Manifold): Shells {
     else if (f.type === "insert") {
       holes.push(cyl(holeD, x, y, d.Hb - s.insertDepth - 0.8, d.Hb + 1));
       holes.push(cyl(s.clearance, x, y, d.floor + 0.6, d.Hb));
+    } else if (cfg.lid.nutPosition === "top") {
+      // Nut captured near the top of the post, slid in sideways through a slot
+      // that opens towards the inside of the box, so a short screw is enough.
+      const z1 = d.Hb - 1.2; // material left above the nut
+      const z0 = z1 - (s.nutThickness + 0.3);
+      if (z0 - 3 < d.floor) {
+        throw new UserError(
+          `The corner posts are too short for top nut traps: make the inside at least ${fmt(s.nutThickness + 5)} tall, or put the nuts at the bottom.`,
+        );
+      }
+      const ang = (Math.atan2(-y, -x) * 180) / Math.PI;
+      const w = s.nutAF + 0.3;
+      holes.push(cyl(s.clearance, x, y, Math.max(d.floor + 0.6, z0 - 8), d.Hb + 1));
+      holes.push(prism(hexagon(w).rotate(ang).translate([x, y]), z0, z1));
+      holes.push(prism(rect(0, -w / 2, bossD, w / 2).rotate(ang).translate([x, y]), z0, z1));
     } else {
       holes.push(cyl(s.clearance, x, y, -1, d.Hb + 1));
       holes.push(
@@ -244,9 +290,24 @@ function snapLid(ctx: BuildContext, env: Manifold): Shells {
     warnings.push(
       `Walls are thin for ${fmt(sd)} snaps; use at least ${fmt(sd + 0.8)}.`,
     );
-  const n = Math.max(1, Math.round(L.snapCount));
-  const sl = Math.min(L.snapLength, d.iL / n - 4);
-  if (sl < 2) throw new UserError("Too many snaps for this length.");
+  // How many snaps go on each wall:
+  // - The long walls (front and back) get "snaps per long side".
+  // - The short walls (left and right) use the same spacing, so a square box
+  //   gets the same number on every wall and a wider box gets more on its
+  //   short walls: round(short length / long spacing), at least one.
+  // - Snaps are spread evenly along each wall, centred in equal sections.
+  // - On the wall with the pry slot, snaps sit either side of the slot
+  //   (rounded up to an even number, at least two) so none overlaps it.
+  const nLong = Math.max(1, Math.round(L.snapCount));
+  const pitch = d.iL / nLong;
+  const nShort = L.snapEnds ? Math.max(1, Math.round(d.iW / pitch)) : 0;
+  const slitW = 0.8;
+  const sides: { face: SideFace; len: number; n: number }[] = [
+    { face: "front", len: d.iL, n: nLong },
+    { face: "back", len: d.iL, n: nLong },
+    { face: "left", len: d.iW, n: nShort },
+    { face: "right", len: d.iW, n: nShort },
+  ];
 
   const zb = d.Hb - L.lipHeight + sd + 0.8;
   const yo = d.iW / 2 - d.c;
@@ -254,49 +315,52 @@ function snapLid(ctx: BuildContext, env: Manifold): Shells {
   const bumps: Manifold[] = [];
   const grooves: Manifold[] = [];
   const slits: Manifold[] = [];
-  const slitW = 0.8;
-  for (let i = 0; i < n; i++) {
-    const x = -d.iL / 2 + ((i + 0.5) * d.iL) / n;
-    for (const sy of [-1, 1]) {
-      bumps.push(cylX(2 * sd, x, sy * (yo + 0.05), zb, sl));
-      grooves.push(cylX(2 * (sd + d.c), x, sy * yo, zb, sl + 2 * d.c));
-      for (const sx of [-1, 1]) {
-        const xs = x + sx * (sl / 2 + 1.5);
-        const y0 = sy * (yo - L.lipThickness - 0.1);
-        const y1 = sy * (yo + 0.1);
-        slits.push(
-          box(
-            xs - slitW / 2,
-            xs + slitW / 2,
-            Math.min(y0, y1),
-            Math.max(y0, y1),
-            d.Hb - L.lipHeight - 0.1,
-            d.Hb,
-          ),
-        );
+
+  for (const side of sides) {
+    if (side.n === 0) continue;
+    // Snap centres along the wall, and their length.
+    let centres: number[] = [];
+    let sl = Math.min(L.snapLength, side.len / side.n - 4);
+    if (L.snapPrySlot && L.snapPryFace === side.face) {
+      const ph = prySlotWidth(d, side.face, L.pryWidth) / 2 + 1; // keep 1 mm clear of the slot
+      const half = side.len / 2 - ph; // room on each side of the slot
+      const k = Math.ceil(Math.max(2, side.n) / 2); // snaps on each side of the slot
+      sl = Math.min(L.snapLength, half / k - 4);
+      for (let j = 0; j < k; j++) {
+        const c = ph + ((j + 0.5) * half) / k;
+        centres.push(-c, c);
+      }
+      if (sl < 2) {
+        warnings.push(`There is no room for snaps beside the pry slot on the ${side.face} wall.`);
+        centres = [];
+      }
+    } else {
+      for (let i = 0; i < side.n; i++) centres.push(-side.len / 2 + ((i + 0.5) * side.len) / side.n);
+      if (sl < 2) {
+        if (side.face === "front" || side.face === "back") throw new UserError("Too many snaps for this length.");
+        centres = [];
       }
     }
-  }
-  if (L.snapEnds) {
-    const sle = Math.min(L.snapLength, d.iW - 8);
-    if (sle >= 2) {
-      for (const sx of [-1, 1]) {
-        bumps.push(cylY(2 * sd, sx * (xo + 0.05), 0, zb, sle));
-        grooves.push(cylY(2 * (sd + d.c), sx * xo, 0, zb, sle + 2 * d.c));
-        for (const sy of [-1, 1]) {
-          const ys = sy * (sle / 2 + 1.5);
-          const x0 = sx * (xo - L.lipThickness - 0.1);
-          const x1 = sx * (xo + 0.1);
-          slits.push(
-            box(
-              Math.min(x0, x1),
-              Math.max(x0, x1),
-              ys - slitW / 2,
-              ys + slitW / 2,
-              d.Hb - L.lipHeight - 0.1,
-              d.Hb,
-            ),
-          );
+    for (const c of centres) {
+      const s0 = c - (sl / 2 + 1.5);
+      const s1 = c + (sl / 2 + 1.5);
+      if (side.face === "front" || side.face === "back") {
+        const sy = side.face === "front" ? -1 : 1;
+        bumps.push(cylX(2 * sd, c, sy * (yo + 0.05), zb, sl, SNAP_SIDES));
+        grooves.push(cylX(2 * (sd + d.c), c, sy * yo, zb, sl + 2 * d.c, SNAP_SIDES));
+        const y0 = sy * (yo - L.lipThickness - 0.1);
+        const y1 = sy * (yo + 0.1);
+        for (const xs of [s0, s1]) {
+          slits.push(box(xs - slitW / 2, xs + slitW / 2, Math.min(y0, y1), Math.max(y0, y1), d.Hb - L.lipHeight - 0.1, d.Hb));
+        }
+      } else {
+        const sx = side.face === "left" ? -1 : 1;
+        bumps.push(cylY(2 * sd, sx * (xo + 0.05), c, zb, sl, SNAP_SIDES));
+        grooves.push(cylY(2 * (sd + d.c), sx * xo, c, zb, sl + 2 * d.c, SNAP_SIDES));
+        const x0 = sx * (xo - L.lipThickness - 0.1);
+        const x1 = sx * (xo + 0.1);
+        for (const ys of [s0, s1]) {
+          slits.push(box(Math.min(x0, x1), Math.max(x0, x1), ys - slitW / 2, ys + slitW / 2, d.Hb - L.lipHeight - 0.1, d.Hb));
         }
       }
     }
@@ -305,7 +369,8 @@ function snapLid(ctx: BuildContext, env: Manifold): Shells {
     .add(union(bumps)!)
     .subtract(union(slits)!);
   const lid = above(env, d.Hb).add(lipWithSnaps);
-  const base = openBox(ctx, env).subtract(union(grooves)!);
+  let base = openBox(ctx, env).subtract(union(grooves)!);
+  if (L.snapPrySlot) base = base.subtract(prySlot(ctx, L.snapPryFace, L.pryWidth, L.pryDepth));
   return { base, lid, keepout: lipKeepout(ctx) };
 }
 
@@ -445,7 +510,6 @@ function hingeLid(ctx: BuildContext, env: Manifold): Shells {
   const n = Math.max(3, Math.round(L.knuckles) | 1);
   const seg = (span - (n - 1) * d.c) / n;
   if (seg < 3) throw new UserError("Too many hinge knuckles for this length.");
-
   const baseK: Manifold[] = [];
   const lidK: Manifold[] = [];
   for (let i = 0; i < n; i++) {
@@ -469,15 +533,66 @@ function hingeLid(ctx: BuildContext, env: Manifold): Shells {
     }
   }
   const pinLen = span + 2;
-  const base = openBox(ctx, env)
+  let base = openBox(ctx, env)
     .add(union(baseK)!)
     .subtract(cylX(p + d.c, 0, ya, za, pinLen));
   let lid = above(env, d.Hb).add(union(lidK)!);
-  if (L.lip) {
+  // The click closure needs the lip, so it turns the lip on.
+  const lip = L.lip || L.hingeClick;
+  if (lip) {
     checkLip(ctx);
-    lid = lid.add(lipSolid(ctx, null));
+    let lipPart = lipSolid(ctx, null);
+    if (L.hingeClick) {
+      // Click shut: a bump on the front of the lip (opposite the hinge) drops
+      // into a groove in the front wall as the lid closes. The lid swings in
+      // almost straight down at the front, like a snap-fit lid there.
+      const sd = L.snapDepth;
+      if (sd < 0.2 || sd > 2) throw new UserError("Snap depth must be between 0.2 and 2 mm.");
+      if (L.lipHeight < 2 * sd + 2)
+        throw new UserError(`The click closure needs a lip at least ${fmt(2 * sd + 2)} tall.`);
+      if (d.wall < sd + 0.8)
+        ctx.warnings.push(`Walls are thin for a ${fmt(sd)} snap; use at least ${fmt(sd + 0.8)}.`);
+      // Bumps spread evenly along the front, as on snap-fit lids. With a pry
+      // slot there they sit either side of it (rounded up to an even number,
+      // at least two, kept 1 mm clear of the slot).
+      const n = Math.max(1, Math.round(L.hingeClickCount));
+      let sl = Math.min(L.snapLength, d.iL / n - 4);
+      let centres: number[] = [];
+      if (L.hingePrySlot) {
+        const ph = prySlotWidth(d, "front", L.pryWidth) / 2 + 1;
+        const half = d.iL / 2 - ph;
+        const k = Math.ceil(Math.max(2, n) / 2); // bumps on each side of the slot
+        sl = Math.min(L.snapLength, half / k - 4);
+        for (let j = 0; j < k; j++) {
+          const c = ph + ((j + 0.5) * half) / k;
+          centres.push(-c, c);
+        }
+        if (sl < 2) {
+          ctx.warnings.push("There is no room for the click-shut bumps beside the pry slot.");
+          centres = [];
+        }
+      } else {
+        if (sl < 2) throw new UserError("Too many click-shut snaps for this length.");
+        for (let i = 0; i < n; i++) centres.push(-d.iL / 2 + ((i + 0.5) * d.iL) / n);
+      }
+      const zb = d.Hb - L.lipHeight + sd + 0.8;
+      const yo = d.iW / 2 - d.c;
+      const slits: Manifold[] = [];
+      for (const c of centres) {
+        lipPart = lipPart.add(cylX(2 * sd, c, -(yo + 0.05), zb, sl, SNAP_SIDES));
+        base = base.subtract(cylX(2 * (sd + d.c), c, -yo, zb, sl + 2 * d.c, SNAP_SIDES));
+        // Slits either side let that part of the lip flex.
+        for (const sx of [-1, 1]) {
+          const xs = c + sx * (sl / 2 + 1.5);
+          slits.push(box(xs - 0.4, xs + 0.4, -(yo + 0.1), -(yo - L.lipThickness - 0.1), d.Hb - L.lipHeight - 0.1, d.Hb));
+        }
+      }
+      if (slits.length) lipPart = lipPart.subtract(union(slits)!);
+    }
+    lid = lid.add(lipPart);
   }
   lid = lid.subtract(cylX(p + 2 * d.c, 0, ya, za, pinLen));
+  if (L.hingePrySlot) base = base.subtract(prySlot(ctx, "front", L.pryWidth, L.pryDepth));
 
   if (L.exportPin) {
     const pin = cylX(p - 0.1, 0, ya, za, span - 0.4);
@@ -487,8 +602,8 @@ function hingeLid(ctx: BuildContext, env: Manifold): Shells {
       manifold: pin,
       print: pin,
       color: "#e0a040",
-      place: "lid",
+      place: "pin",
     });
   }
-  return { base, lid, keepout: L.lip ? lipKeepout(ctx) : null };
+  return { base, lid, keepout: lip ? lipKeepout(ctx) : null };
 }
